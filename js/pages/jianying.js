@@ -121,15 +121,17 @@ function parseSrt(text) {
   for (const block of blocks) {
     const lines = block.split("\n").filter((l) => l.trim());
     if (lines.length < 2) continue;
-    const idx = lines[0].match(/^\d+$/) ? 1 : 0;
-    const m = (lines[idx] || "").match(
+    // 序号行和时间行都可能带首尾空格，先 trim 再判断
+    const first = lines[0].trim();
+    const idx = /^\d+$/.test(first) ? 1 : 0;
+    const m = (lines[idx] || "").trim().match(
       /(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)/
     );
     if (!m) continue;
     const g = m.slice(1).map(Number);
     const start = ((g[0] * 3600 + g[1] * 60 + g[2]) * 1000 + g[3]) * 1000;
     const end = ((g[4] * 3600 + g[5] * 60 + g[6]) * 1000 + g[7]) * 1000;
-    const body = lines.slice(idx + 1).join("\n").trim();
+    const body = lines.slice(idx + 1).map((l) => l.trim()).join("\n").trim();
     if (!body) continue;
     out.push({ start, end: Math.max(end, start + 100000), text: body });
   }
@@ -150,9 +152,10 @@ function langOf(name) {
 }
 
 function fmtDur(sec) {
-  const h = Math.floor(sec / 3600);
-  const m = Math.floor((sec % 3600) / 60);
-  const s = Math.round(sec % 60);
+  const total = Math.round(sec);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
   return (h ? h + ":" + String(m).padStart(2, "0") : String(m)) + ":" + String(s).padStart(2, "0");
 }
 
@@ -394,7 +397,7 @@ function buildPairs() {
   return { pairs, missingSub, missingVideo };
 }
 
-// 一条字幕轨放不下时向上顺延，直到能容纳
+// 一集内放不下时向上顺延；没有字幕就返回 0 条轨，不建空轨
 function assignTracks(cues) {
   const ends = [];
   const assign = [];
@@ -409,7 +412,7 @@ function assignTracks(cues) {
     }
     assign.push(idx);
   }
-  return { count: Math.max(ends.length, 1), assign };
+  return { count: ends.length, assign };
 }
 
 /* ---------------- 生成草稿 ---------------- */
@@ -478,7 +481,7 @@ function buildDraft(pairs, basePath, draftName, note) {
   const speeds = [];
   const videoSegs = [];
 
-  // 字幕先按全局时间收集，再分配轨道
+  // 字幕先按全局时间收集：各集首尾相接，字幕自然连成一条轨
   const allCues = [];
   let cursor = 0;
 
@@ -535,12 +538,13 @@ function buildDraft(pairs, basePath, draftName, note) {
       uniform_scale: true,
     });
 
+    // 本集字幕：加上本集起点，收集到全局列表，最后统一排轨
     const over = [];
     for (const cue of sub.cues) {
       const start = cursor + cue.start;
       const duration = Math.max(cue.end - cue.start, 100000);
       if (cue.end > dur) over.push(fmtMs(cue.end));
-      allCues.push({ start, duration, text: cue.text, ep: video.num, over: cue.end > dur });
+      allCues.push({ start, duration, text: cue.text });
     }
 
     note.push({
@@ -555,7 +559,7 @@ function buildDraft(pairs, basePath, draftName, note) {
     cursor += dur;
   }
 
-  // 轨道分配
+  // 按时间排序后统一排轨：各集首尾相接，字幕连成一条轨；只有时间重叠才向上加轨
   allCues.sort((a, b) => a.start - b.start);
   const { count, assign } = assignTracks(allCues);
 
