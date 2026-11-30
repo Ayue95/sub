@@ -342,7 +342,7 @@ async function pickDraftDir() {
   } catch {
     return;
   }
-  el("jyDraftDirInfo").textContent = state.draftDir.name;
+  el("jyDraftDirInfo").value = state.draftDir.name;
   refreshRun();
 }
 

@@ -8,7 +8,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=1" />
 <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png?v=1" />
 <link rel="apple-touch-icon" href="assets/apple-180.png?v=1" />
-<link rel="stylesheet" href="css/style.css?v=53" />
+<link rel="stylesheet" href="css/style.css?v=54" />
 </head>
 <body class="is-cover">
 
@@ -257,18 +257,16 @@
           </div>
           <div class="jy-line">
             <span class="jy-label">视频文件夹路径</span>
-            <input type="text" id="jyVideoPath" placeholder="粘贴视频文件夹的完整路径" aria-label="视频文件夹完整路径" autocomplete="off" />
+            <input type="text" id="jyVideoPath" placeholder="点进视频文件夹，复制上方地址栏的地址，例 E:\本地化\101234 Sub\原剧" aria-label="视频文件夹完整路径" autocomplete="off" />
           </div>
-          <div class="jy-hint">点进视频文件夹，复制上方地址栏的地址，例 E:\本地化\101234 Sub\原剧</div>
         </div>
 
         <div class="card jy-block">
           <div class="jy-line">
             <span class="jy-label">草稿位置</span>
-            <span class="jy-state" id="jyDraftDirInfo"></span>
+            <input type="text" id="jyDraftDirInfo" placeholder="查看方法：打开剪映 → 右上角全局设置 → 草稿位置" aria-label="剪映草稿位置" readonly />
             <button class="btn ghost" id="jyPickDraftDir">选择剪映草稿目录</button>
           </div>
-          <div class="jy-hint">查看方法：打开剪映 → 右上角全局设置 → 草稿位置</div>
           <div class="jy-line">
             <span class="jy-label">草稿命名</span>
             <input type="text" id="jyDraftName" placeholder="例如 104066 原剧" aria-label="草稿名称" autocomplete="off" />
@@ -382,6 +380,6 @@
 <input type="file" id="jySubPicker" accept=".srt" multiple hidden />
 
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-<script type="module" src="js/app.js?v=24"></script>
+<script type="module" src="js/app.js?v=25"></script>
 </body>
 </html>

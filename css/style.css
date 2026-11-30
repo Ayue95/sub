@@ -421,8 +421,7 @@ body.is-cover #page-home.is-active { min-height: 100vh; }
   gap: 14px;
 }
 
-.jy-line + .jy-line,
-.jy-hint + .jy-line { margin-top: 14px; }
+.jy-line + .jy-line { margin-top: 14px; }
 
 .jy-label {
   flex: 0 0 96px;
@@ -430,13 +429,10 @@ body.is-cover #page-home.is-active { min-height: 100vh; }
   color: var(--text-3);
 }
 
-/* 输入行下方的小字说明，左边缘与输入框对齐 */
-.jy-hint {
-  margin-top: 8px;
-  padding-left: 110px;
-  font-size: 12.5px;
-  line-height: 1.6;
-  color: var(--text-3);
+/* 草稿位置是只读框：只显示已选目录，不能手输 */
+.jy-line input[readonly] {
+  background: #fdfbfc;
+  cursor: default;
 }
 
 .jy-line input {
@@ -458,22 +454,11 @@ body.is-cover #page-home.is-active { min-height: 100vh; }
   box-shadow: 0 0 0 3px rgba(232, 160, 190, 0.16);
 }
 
-.jy-state {
-  flex: 1;
-  min-width: 0;
-  font-size: 13.5px;
-  color: var(--text-2);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 /* 窄屏：左右并排改上下 */
 @media (max-width: 860px) {
   .jy-pair { grid-template-columns: 1fr; }
   .jy-line { flex-wrap: wrap; }
   .jy-line input { flex-basis: 100%; }
-  .jy-hint { padding-left: 0; }
 }
 
 .chip {
