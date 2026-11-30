@@ -7,8 +7,8 @@ import {
 import { initLocalize } from "./pages/localize.js?v=17";
 import { initCompare } from "./pages/compare.js?v=7";
 import { initProject, initLanguageChoices } from "./pages/project.js?v=7";
-import { initPrecheck } from "./pages/precheck.js?v=5";
-import { initJianying } from "./pages/jianying.js?v=6";
+import { initPrecheck } from "./pages/precheck.js?v=6";
+import { initJianying } from "./pages/jianying.js?v=7";
 import { createSaveControls, collectSrtFromDir, writeFilesInto } from "./save.js?v=2";
 
 // 显示名可以精简，传给原算法的语言名称保持不变。
@@ -48,6 +48,7 @@ function setBoot(stage, msg) {
 
 function hideBoot() {
   const boot = el("boot");
+  if (!boot) return;
   boot.classList.add("is-hidden");
   setTimeout(() => boot.remove(), 400);
 }

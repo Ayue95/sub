@@ -8,7 +8,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=1" />
 <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png?v=1" />
 <link rel="apple-touch-icon" href="assets/apple-180.png?v=1" />
-<link rel="stylesheet" href="css/style.css?v=54" />
+<link rel="stylesheet" href="css/style.css?v=55" />
 </head>
 <body class="is-cover">
 
@@ -143,7 +143,7 @@
           <div class="pre-issues" id="preIssues"></div>
 
           <div class="card">
-            <div class="card-label">每集参数</div>
+            <div class="card-label">每集参数<span class="pre-res-note" id="preResNote"></span></div>
             <div class="pre-table-wrap">
               <table class="pre-table">
                 <thead>
@@ -264,12 +264,12 @@
         <div class="card jy-block">
           <div class="jy-line">
             <span class="jy-label">草稿位置</span>
-            <input type="text" id="jyDraftDirInfo" placeholder="查看方法：打开剪映 → 右上角全局设置 → 草稿位置" aria-label="剪映草稿位置" readonly />
+            <span class="jy-dir" id="jyDraftDirInfo">查看方法：打开剪映 → 右上角全局设置 → 草稿位置</span>
             <button class="btn ghost" id="jyPickDraftDir">选择剪映草稿目录</button>
           </div>
           <div class="jy-line">
             <span class="jy-label">草稿命名</span>
-            <input type="text" id="jyDraftName" placeholder="例如 104066 原剧" aria-label="草稿名称" autocomplete="off" />
+            <input type="text" id="jyDraftName" placeholder="例 101234 原剧" aria-label="草稿名称" autocomplete="off" />
           </div>
         </div>
 
@@ -380,6 +380,6 @@
 <input type="file" id="jySubPicker" accept=".srt" multiple hidden />
 
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-<script type="module" src="js/app.js?v=25"></script>
+<script type="module" src="js/app.js?v=27"></script>
 </body>
 </html>

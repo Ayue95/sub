@@ -233,7 +233,22 @@ function analyze(rows) {
     if (!NAMING_OK.test(e.name)) issues.naming.push({ entry: e, why: namingReason(e.name) });
   });
 
-  return { entries, issues, max };
+  // 分辨率分布：找出全剧占比最高的那个，其余算少数派
+  const resCount = new Map();
+  entries.forEach((e) => {
+    if (!e.width || !e.height) return;
+    const k = e.width + "x" + e.height;
+    resCount.set(k, (resCount.get(k) || 0) + 1);
+  });
+  const resList = [...resCount.entries()]
+    .map(([key, count]) => ({ key, count, width: +key.split("x")[0], height: +key.split("x")[1] }))
+    .sort((a, b) => b.count - a.count || a.key.localeCompare(b.key));
+  const mainRes = resList.length && resList[0].count > 1 ? resList[0] : null;
+  const oddRes = mainRes
+    ? entries.filter((e) => e.width && e.height && e.width + "x" + e.height !== mainRes.key)
+    : [];
+
+  return { entries, issues, max, resList, mainRes, oddRes };
 }
 
 /* ---------------- 渲染 ---------------- */
@@ -247,8 +262,9 @@ function badgeFor(entry, issues) {
 }
 
 function render(res) {
-  const { entries, issues } = res;
-  const total = issues.missing.length + issues.empty.length + issues.dup.length + issues.naming.length;
+  const { entries, issues, mainRes, oddRes } = res;
+  const total =
+    issues.missing.length + issues.empty.length + issues.dup.length + issues.naming.length + oddRes.length;
 
   el("preWorkspace").hidden = false;
 
@@ -293,20 +309,45 @@ function render(res) {
   );
   card("命名不规范", "warn", issues.naming, (x) => `<span class="mono">${x.entry.name}</span><span class="pre-why">${x.why}</span>`);
 
+  if (mainRes && oddRes.length) {
+    card(
+      "分辨率不一致",
+      "warn",
+      oddRes,
+      (e) => `<span class="mono">${e.name}</span><span class="pre-why">${e.width} × ${e.height}，全剧主流是 ${mainRes.width} × ${mainRes.height}（${mainRes.count} 集）</span>`
+    );
+  }
+
   if (!box.children.length) {
     box.innerHTML = '<div class="pre-ok">没有发现缺集、空集、重复或命名问题</div>';
+  }
+
+  const note = el("preResNote");
+  if (note) {
+    if (mainRes) {
+      note.textContent = oddRes.length
+        ? `主流 ${mainRes.width} × ${mainRes.height}（${mainRes.count} 集）· ${oddRes.length} 集不同`
+        : `全部一致 ${mainRes.width} × ${mainRes.height}`;
+      note.className = "pre-res-note" + (oddRes.length ? " is-warn" : "");
+    } else {
+      note.textContent = "";
+      note.className = "pre-res-note";
+    }
   }
 
   const tbody = el("preRows");
   tbody.innerHTML = "";
   entries.forEach((e) => {
     const tags = badgeFor(e, issues);
+    const rk = e.width && e.height ? e.width + "x" + e.height : "";
+    const isOdd = mainRes && rk && rk !== mainRes.key;
+    const resCls = isOdd ? " is-odd" : rk ? " is-main" : "";
     const tr = document.createElement("tr");
     tr.innerHTML =
       `<td class="mono">${e.num ? String(e.num).padStart(2, "0") : "—"}</td>` +
       `<td class="pre-name">${e.name}</td>` +
       `<td class="mono">${fmtSize(e.size)}</td>` +
-      `<td class="mono">${e.width ? e.width + " × " + e.height : "—"}</td>` +
+      `<td class="mono res-cell${resCls}">${e.width ? e.width + " × " + e.height : "—"}</td>` +
       `<td class="mono">${fmtFps(e.fps)}</td>` +
       `<td class="mono">${fmtDur(e.duration)}</td>` +
       `<td>${tags.length ? tags.map(([t, c]) => `<span class="pre-tag ${c}">${t}</span>`).join("") : '<span class="pre-tag ok">正常</span>'}</td>`;
@@ -319,8 +360,9 @@ function render(res) {
 /* ---------------- 报告 ---------------- */
 
 function buildReportHtml(res) {
-  const { entries, issues } = res;
-  const total = issues.missing.length + issues.empty.length + issues.dup.length + issues.naming.length;
+  const { entries, issues, mainRes, oddRes } = res;
+  const total =
+    issues.missing.length + issues.empty.length + issues.dup.length + issues.naming.length + oddRes.length;
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
   const issueBlocks = [];
@@ -336,6 +378,14 @@ function buildReportHtml(res) {
   push("空集 / 异常短", "danger", issues.empty, (x) => `<b>${esc(x.entry.name)}</b>　${x.why} · ${fmtSize(x.entry.size)} · ${fmtDur(x.entry.duration)}`);
   push("重复集", "warn", issues.dup, ([a, b]) => `<b>${esc(a.name)}</b> 与 <b>${esc(b.name)}</b>　大小和时长完全相同`);
   push("命名不规范", "warn", issues.naming, (x) => `<b>${esc(x.entry.name)}</b>　${x.why}`);
+  if (mainRes) {
+    push(
+      "分辨率不一致",
+      "warn",
+      oddRes,
+      (e) => `<b>${esc(e.name)}</b>　${e.width} × ${e.height}，全剧主流是 ${mainRes.width} × ${mainRes.height}（${mainRes.count} 集）`
+    );
+  }
 
   const rows = entries
     .map((e) => {
@@ -343,7 +393,10 @@ function buildReportHtml(res) {
       const status = tags.length
         ? tags.map(([t, c]) => `<span class="tag ${c}">${t}</span>`).join("")
         : '<span class="tag ok">正常</span>';
-      return `<tr><td class="mono">${e.num ? String(e.num).padStart(2, "0") : "—"}</td><td>${esc(e.name)}</td><td class="mono">${fmtSize(e.size)}</td><td class="mono">${e.width ? e.width + " × " + e.height : "—"}</td><td class="mono">${fmtFps(e.fps)}</td><td class="mono">${fmtDur(e.duration)}</td><td>${status}</td></tr>`;
+      const rk = e.width && e.height ? e.width + "x" + e.height : "";
+      const isOdd = mainRes && rk && rk !== mainRes.key;
+      const resCls = isOdd ? "res-odd" : rk ? "res-main" : "";
+      return `<tr><td class="mono">${e.num ? String(e.num).padStart(2, "0") : "—"}</td><td>${esc(e.name)}</td><td class="mono">${fmtSize(e.size)}</td><td class="mono ${resCls}">${e.width ? e.width + " × " + e.height : "—"}</td><td class="mono">${fmtFps(e.fps)}</td><td class="mono">${fmtDur(e.duration)}</td><td>${status}</td></tr>`;
     })
     .join("");
 
@@ -369,11 +422,14 @@ body { font-family: "Microsoft YaHei", "PingFang SC", sans-serif; max-width: 900
 .issue-row:first-of-type { border-top: none; }
 .card { background: #fff; border: 1px solid #eceef1; border-radius: 12px; padding: 18px 22px; }
 .card-title { font-size: 14px; font-weight: 600; margin-bottom: 10px; }
+.res-note { font-size: 12px; font-weight: 400; color: #8a8f98; margin-left: 8px; }
 table { width: 100%; border-collapse: collapse; }
 th { font-size: 12px; color: #8a8f98; font-weight: 400; text-align: left; padding: 6px 8px; border-bottom: 1px solid #eceef1; }
 td { font-size: 13px; padding: 8px; border-bottom: 1px solid #f4f5f7; }
 tr:last-child td { border-bottom: none; }
 .mono { font-family: Consolas, Menlo, monospace; color: #5f5e5a; }
+.res-main { color: #b8bcc4; }
+.res-odd { color: #d97706; font-weight: 600; }
 .tag { font-size: 11.5px; padding: 1px 8px; border-radius: 99px; margin-right: 4px; white-space: nowrap; }
 .tag.ok { background: #eaf3de; color: #3b6d11; }
 .tag.danger { background: #fcebeb; color: #a32d2d; }
@@ -388,9 +444,18 @@ tr:last-child td { border-bottom: none; }
   <div class="ov${issues.empty.length ? " is-bad" : ""}"><b>${issues.empty.length}</b><span>空集</span></div>
   <div class="ov${issues.dup.length ? " is-bad" : ""}"><b>${issues.dup.length}</b><span>重复集</span></div>
   <div class="ov${issues.naming.length ? " is-bad" : ""}"><b>${issues.naming.length}</b><span>命名不规范</span></div>
+  <div class="ov${oddRes.length ? " is-bad" : ""}"><b>${oddRes.length}</b><span>分辨率不一致</span></div>
 </div>
 ${issueBlocks.length ? issueBlocks.join("") : '<div class="issue"><div class="issue-title">没有发现问题</div><div class="issue-row">缺集、空集、重复集、命名四项检查全部通过。</div></div>'}
-<div class="card"><div class="card-title">每集参数</div>
+<div class="card"><div class="card-title">每集参数${
+    mainRes
+      ? `<span class="res-note">${
+          oddRes.length
+            ? `主流 ${mainRes.width} × ${mainRes.height}（${mainRes.count} 集）· ${oddRes.length} 集不同`
+            : `全部一致 ${mainRes.width} × ${mainRes.height}`
+        }</span>`
+      : ""
+  }</div>
 <table><thead><tr><th>集</th><th>文件名</th><th>大小</th><th>分辨率</th><th>帧率</th><th>时长</th><th>状态</th></tr></thead>
 <tbody>${rows}</tbody></table></div>
 </body></html>`;
@@ -540,4 +605,7 @@ export function initPrecheck() {
       addFiles([...e.dataTransfer.files]);
     }
   });
+
+  // 供自动化测试注入数据，不影响正常使用
+  window.__pre = { analyze, render };
 }

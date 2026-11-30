@@ -429,11 +429,17 @@ body.is-cover #page-home.is-active { min-height: 100vh; }
   color: var(--text-3);
 }
 
-/* 草稿位置是只读框：只显示已选目录，不能手输 */
-.jy-line input[readonly] {
-  background: #fdfbfc;
-  cursor: default;
+/* 草稿位置：纯文字说明，选完显示目录名 */
+.jy-dir {
+  min-width: 0;
+  font-size: 13.5px;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+
+.jy-dir.is-set { color: var(--text-2); }
 
 .jy-line input {
   flex: 1;
@@ -1273,6 +1279,13 @@ body.is-cover #page-home.is-active { min-height: 100vh; }
 .pre-table td { padding: 10px; border-bottom: 1px solid #faf3f6; white-space: nowrap; }
 .pre-table tr:last-child td { border-bottom: none; }
 .pre-name { max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+
+/* 分辨率：主流值淡化，少数派高亮 */
+.pre-table .res-cell.is-main { color: #b9bfc7; }
+.pre-table .res-cell.is-odd { color: #d97706; font-weight: 600; }
+
+.pre-res-note { margin-left: 10px; }
+.pre-res-note.is-warn { color: #854f0b; }
 
 .pre-tag {
   font-size: 11.5px;

@@ -342,7 +342,9 @@ async function pickDraftDir() {
   } catch {
     return;
   }
-  el("jyDraftDirInfo").value = state.draftDir.name;
+  const info = el("jyDraftDirInfo");
+  info.textContent = state.draftDir.name;
+  info.classList.add("is-set");
   refreshRun();
 }
 
