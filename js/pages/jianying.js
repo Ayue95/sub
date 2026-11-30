@@ -340,7 +340,6 @@ async function pickDraftDir() {
     return;
   }
   el("jyDraftDirInfo").textContent = state.draftDir.name;
-  el("jyDraftDirInfo").classList.remove("is-warn");
   refreshRun();
 }
 

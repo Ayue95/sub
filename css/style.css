@@ -375,14 +375,95 @@ body.is-cover #page-home.is-active { min-height: 100vh; }
 
 .drop-hint:empty { display: none; }
 
-/* 剪映草稿：选择卡内的附加输入行（路径 / 草稿名） */
-.drop-field {
-  margin-top: 14px;
-  text-align: left;
+/* ============ 剪映草稿：上下两大块 ============ */
+.jy-block { padding: 22px 26px; }
+
+/* 上块：左视频 / 右字幕 并排 */
+.jy-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin-bottom: 18px;
 }
 
-/* 剪映草稿：三张选择卡统一高度，避免字幕卡显矮 */
-#page-jianying .drop { min-height: 190px; }
+.jy-mini {
+  padding: 20px 16px;
+  min-height: 112px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 13px;
+  text-align: center;
+  border: 1px dashed #f2d7e4;
+  border-radius: 16px;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.jy-mini.is-over {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+}
+
+.jy-mini-state {
+  font-size: 13.5px;
+  color: var(--text-2);
+  line-height: 1.5;
+  word-break: break-all;
+}
+
+.jy-mini-state:empty { display: none; }
+
+/* 行：左标签 · 中状态/输入 · 右按钮 */
+.jy-line {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.jy-line + .jy-line { margin-top: 14px; }
+
+.jy-label {
+  flex: 0 0 68px;
+  font-size: 13.5px;
+  color: var(--text-3);
+}
+
+.jy-line input {
+  flex: 1;
+  min-width: 0;
+  font-family: inherit;
+  font-size: 13.5px;
+  color: var(--text);
+  padding: 13px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.jy-line input:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px rgba(232, 160, 190, 0.16);
+}
+
+.jy-state {
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 窄屏：左右并排改上下 */
+@media (max-width: 860px) {
+  .jy-pair { grid-template-columns: 1fr; }
+  .jy-line { flex-wrap: wrap; }
+  .jy-line input { flex-basis: 100%; }
+}
 
 .chip {
   font-family: inherit;

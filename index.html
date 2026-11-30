@@ -8,7 +8,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=1" />
 <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png?v=1" />
 <link rel="apple-touch-icon" href="assets/apple-180.png?v=1" />
-<link rel="stylesheet" href="css/style.css?v=51" />
+<link rel="stylesheet" href="css/style.css?v=52" />
 </head>
 <body class="is-cover">
 
@@ -238,32 +238,38 @@
           <p>批量选择视频与字幕 → 生成视频与字幕自动对齐的剪映草稿</p>
         </div>
         <div class="page-body">
-        <div class="card drop is-center" id="jyVideoDrop">
-          <div class="drop-hint" id="jyVideoInfo"></div>
-          <div class="row">
-            <button class="btn ghost" id="jyPickVideo">选择视频文件夹</button>
-            <button class="btn text" id="jyClearVideo" hidden>清空</button>
+        <div class="card jy-block">
+          <div class="jy-pair">
+            <div class="jy-mini" id="jyVideoDrop">
+              <div class="jy-mini-state" id="jyVideoInfo"></div>
+              <div class="row">
+                <button class="btn ghost" id="jyPickVideo">选择视频文件夹</button>
+                <button class="btn text" id="jyClearVideo" hidden>清空</button>
+              </div>
+            </div>
+            <div class="jy-mini" id="jySubDrop">
+              <div class="jy-mini-state" id="jySubInfo"></div>
+              <div class="row">
+                <button class="btn ghost" id="jyPickSub">选择字幕文件夹</button>
+                <button class="btn text" id="jyClearSub" hidden>清空</button>
+              </div>
+            </div>
           </div>
-          <div class="field drop-field">
-            <input type="text" id="jyVideoPath" placeholder="视频文件夹完整路径（在文件夹地址栏复制后粘进来）" aria-label="视频文件夹完整路径" autocomplete="off" />
+          <div class="jy-line">
+            <span class="jy-label">视频路径</span>
+            <input type="text" id="jyVideoPath" placeholder="在文件夹地址栏复制后粘到这里" aria-label="视频文件夹完整路径" autocomplete="off" />
           </div>
         </div>
 
-        <div class="card drop is-center" id="jySubDrop">
-          <div class="drop-hint" id="jySubInfo"></div>
-          <div class="row">
-            <button class="btn ghost" id="jyPickSub">选择字幕文件夹</button>
-            <button class="btn text" id="jyClearSub" hidden>清空</button>
-          </div>
-        </div>
-
-        <div class="card drop is-center" id="jyDraftDrop">
-          <div class="drop-hint" id="jyDraftDirInfo"></div>
-          <div class="row">
+        <div class="card jy-block">
+          <div class="jy-line">
+            <span class="jy-label">草稿位置</span>
+            <span class="jy-state" id="jyDraftDirInfo"></span>
             <button class="btn ghost" id="jyPickDraftDir">选择剪映草稿目录</button>
           </div>
-          <div class="field drop-field">
-            <input type="text" id="jyDraftName" placeholder="草稿名称，例如 104066 原剧" aria-label="草稿名称" autocomplete="off" />
+          <div class="jy-line">
+            <span class="jy-label">草稿命名</span>
+            <input type="text" id="jyDraftName" placeholder="例如 104066 原剧" aria-label="草稿名称" autocomplete="off" />
           </div>
         </div>
 
