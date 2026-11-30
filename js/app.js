@@ -8,7 +8,7 @@ import { initLocalize } from "./pages/localize.js?v=17";
 import { initCompare } from "./pages/compare.js?v=7";
 import { initProject, initLanguageChoices } from "./pages/project.js?v=7";
 import { initPrecheck } from "./pages/precheck.js?v=5";
-import { initJianying } from "./pages/jianying.js?v=1";
+import { initJianying } from "./pages/jianying.js?v=2";
 import { createSaveControls, collectSrtFromDir, writeFilesInto } from "./save.js?v=2";
 
 // 显示名可以精简，传给原算法的语言名称保持不变。
@@ -306,8 +306,12 @@ async function boot() {
     await bridge.init();
     hideBoot();
   } catch (err) {
-    el("bootMsg").textContent = "环境加载失败：" + String((err && err.message) || err);
-    el("bootFill").style.background = "#cf5f5f";
+    // 遮罩可能已被移走（比如从外部注入脚本），找不到就只记日志
+    const msg = el("bootMsg");
+    if (msg) msg.textContent = "环境加载失败：" + String((err && err.message) || err);
+    const fill = el("bootFill");
+    if (fill) fill.style.background = "#cf5f5f";
+    console.error("环境加载失败", err);
   }
 }
 

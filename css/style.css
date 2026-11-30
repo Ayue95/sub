@@ -375,6 +375,15 @@ body.is-cover #page-home.is-active { min-height: 100vh; }
 
 .drop-hint:empty { display: none; }
 
+/* 剪映草稿：选择卡内的附加输入行（路径 / 草稿名） */
+.drop-field {
+  margin-top: 14px;
+  text-align: left;
+}
+
+/* 剪映草稿：三张选择卡统一高度，避免字幕卡显矮 */
+#page-jianying .drop { min-height: 190px; }
+
 .chip {
   font-family: inherit;
   font-size: 12.5px;

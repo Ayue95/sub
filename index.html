@@ -8,7 +8,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=1" />
 <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png?v=1" />
 <link rel="apple-touch-icon" href="assets/apple-180.png?v=1" />
-<link rel="stylesheet" href="css/style.css?v=50" />
+<link rel="stylesheet" href="css/style.css?v=51" />
 </head>
 <body class="is-cover">
 
@@ -235,7 +235,7 @@
       <section class="page" id="page-jianying">
         <div class="page-head">
           <h2>剪映草稿</h2>
-          <p>选择整季视频与分集字幕 → 生成视频与字幕已对齐的剪映草稿</p>
+          <p>批量选择视频与字幕 → 生成视频与字幕自动对齐的剪映草稿</p>
         </div>
         <div class="page-body">
         <div class="card drop is-center" id="jyVideoDrop">
@@ -244,10 +244,7 @@
             <button class="btn ghost" id="jyPickVideo">选择视频文件夹</button>
             <button class="btn text" id="jyClearVideo" hidden>清空</button>
           </div>
-        </div>
-
-        <div class="card">
-          <div class="field">
+          <div class="field drop-field">
             <input type="text" id="jyVideoPath" placeholder="视频文件夹完整路径（在文件夹地址栏复制后粘进来）" aria-label="视频文件夹完整路径" autocomplete="off" />
           </div>
         </div>
@@ -260,13 +257,13 @@
           </div>
         </div>
 
-        <div class="card">
-          <div class="field">
-            <input type="text" id="jyDraftName" placeholder="草稿名称，例如 104066 原剧" aria-label="草稿名称" autocomplete="off" />
-          </div>
+        <div class="card drop is-center" id="jyDraftDrop">
+          <div class="drop-hint" id="jyDraftDirInfo"></div>
           <div class="row">
             <button class="btn ghost" id="jyPickDraftDir">选择剪映草稿目录</button>
-            <span class="muted" id="jyDraftDirInfo"></span>
+          </div>
+          <div class="field drop-field">
+            <input type="text" id="jyDraftName" placeholder="草稿名称，例如 104066 原剧" aria-label="草稿名称" autocomplete="off" />
           </div>
         </div>
 
@@ -377,6 +374,6 @@
 <input type="file" id="jySubPicker" accept=".srt" multiple hidden />
 
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-<script type="module" src="js/app.js?v=21"></script>
+<script type="module" src="js/app.js?v=22"></script>
 </body>
 </html>

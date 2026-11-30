@@ -15,8 +15,11 @@ const state = {
   videos: [], // { file, name, num, duration, width, height }
   subs: [], // { file, name, num, lang, cues }
   draftDir: null,
+  videoDirName: "", // 所选视频文件夹名，用来核对粘贴的路径
   busy: false,
 };
+
+const PATH_KEY = "jy.lastVideoPath";
 
 /* ---------------- MP4 / MOV 头部解析 ---------------- */
 
@@ -225,6 +228,7 @@ async function loadVideoDir(dir) {
     });
   }
   state.videos = list;
+  state.videoDirName = dir.name;
 
   const total = list.reduce((s, v) => s + v.duration, 0) / 1e6;
   el("jyVideoInfo").textContent = `${dir.name} · ${list.length} 个视频 · 总时长 ${fmtDur(total)}`;
@@ -232,6 +236,11 @@ async function loadVideoDir(dir) {
   if (!el("jyDraftName").value.trim()) el("jyDraftName").value = dir.name;
   setNote("");
   refreshRun();
+
+  // 路径还空着就直接把光标送过去，省得用户自己找
+  const pathInput = el("jyVideoPath");
+  if (!pathInput.value.trim()) pathInput.focus();
+  else checkPath();
 }
 
 async function pickSubFolder() {
@@ -333,6 +342,23 @@ async function pickDraftDir() {
   el("jyDraftDirInfo").textContent = state.draftDir.name;
   el("jyDraftDirInfo").classList.remove("is-warn");
   refreshRun();
+}
+
+/* 核对粘贴的路径末尾是否就是所选的视频文件夹，防止填错剧 */
+function checkPath() {
+  const input = el("jyVideoPath");
+  const p = input.value.trim().replace(/[\\/]+$/, "");
+  if (!p) {
+    input.classList.remove("is-warn");
+    return;
+  }
+  const tail = p.split(/[\\/]/).pop() || "";
+  if (state.videoDirName && tail !== state.videoDirName) {
+    setNote(`路径末尾是「${tail}」，和所选的「${state.videoDirName}」不一致，确认一下`, "is-warn");
+    input.classList.add("is-warn");
+  } else {
+    input.classList.remove("is-warn");
+  }
 }
 
 function refreshRun() {
@@ -811,6 +837,7 @@ export function initJianying() {
 
   el("jyClearVideo").addEventListener("click", () => {
     state.videos = [];
+    state.videoDirName = "";
     el("jyVideoInfo").textContent = "";
     el("jyClearVideo").hidden = true;
     refreshRun();
@@ -822,7 +849,23 @@ export function initJianying() {
     refreshRun();
   });
 
-  el("jyVideoPath").addEventListener("input", refreshRun);
+  // 上次用过的视频路径直接填回来，同一部剧不用反复粘
+  try {
+    const saved = localStorage.getItem(PATH_KEY);
+    if (saved) el("jyVideoPath").value = saved;
+  } catch {
+    /* 隐私模式下拿不到，忽略 */
+  }
+
+  el("jyVideoPath").addEventListener("input", () => {
+    try {
+      localStorage.setItem(PATH_KEY, el("jyVideoPath").value.trim());
+    } catch {
+      /* 存不了也不影响使用 */
+    }
+    checkPath();
+    refreshRun();
+  });
   el("jyDraftName").addEventListener("input", refreshRun);
 
   pickFilesInto(el("jyVideoPicker"), "video");
