@@ -421,11 +421,21 @@ body.is-cover #page-home.is-active { min-height: 100vh; }
   gap: 14px;
 }
 
-.jy-line + .jy-line { margin-top: 14px; }
+.jy-line + .jy-line,
+.jy-hint + .jy-line { margin-top: 14px; }
 
 .jy-label {
-  flex: 0 0 68px;
+  flex: 0 0 96px;
   font-size: 13.5px;
+  color: var(--text-3);
+}
+
+/* 输入行下方的小字说明，左边缘与输入框对齐 */
+.jy-hint {
+  margin-top: 8px;
+  padding-left: 110px;
+  font-size: 12.5px;
+  line-height: 1.6;
   color: var(--text-3);
 }
 
@@ -463,6 +473,7 @@ body.is-cover #page-home.is-active { min-height: 100vh; }
   .jy-pair { grid-template-columns: 1fr; }
   .jy-line { flex-wrap: wrap; }
   .jy-line input { flex-basis: 100%; }
+  .jy-hint { padding-left: 0; }
 }
 
 .chip {
