@@ -8,7 +8,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=1" />
 <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png?v=1" />
 <link rel="apple-touch-icon" href="assets/apple-180.png?v=1" />
-<link rel="stylesheet" href="css/style.css?v=49" />
+<link rel="stylesheet" href="css/style.css?v=50" />
 </head>
 <body class="is-cover">
 
@@ -59,6 +59,7 @@
       <button class="nav-item" data-page="precheck">原剧体检</button>
       <button class="nav-item" data-page="localize">ST ↔ TT</button>
       <button class="nav-item" data-page="repair">SRT 修复</button>
+      <button class="nav-item" data-page="jianying">剪映草稿</button>
       <button class="nav-item is-hidden" data-page="compare">对比工具</button>
     </nav>
   </aside>
@@ -231,6 +232,55 @@
         </div>
       </section>
 
+      <section class="page" id="page-jianying">
+        <div class="page-head">
+          <h2>剪映草稿</h2>
+          <p>选择整季视频与分集字幕 → 生成视频与字幕已对齐的剪映草稿</p>
+        </div>
+        <div class="page-body">
+        <div class="card drop is-center" id="jyVideoDrop">
+          <div class="drop-hint" id="jyVideoInfo"></div>
+          <div class="row">
+            <button class="btn ghost" id="jyPickVideo">选择视频文件夹</button>
+            <button class="btn text" id="jyClearVideo" hidden>清空</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="field">
+            <input type="text" id="jyVideoPath" placeholder="视频文件夹完整路径（在文件夹地址栏复制后粘进来）" aria-label="视频文件夹完整路径" autocomplete="off" />
+          </div>
+        </div>
+
+        <div class="card drop is-center" id="jySubDrop">
+          <div class="drop-hint" id="jySubInfo"></div>
+          <div class="row">
+            <button class="btn ghost" id="jyPickSub">选择字幕文件夹</button>
+            <button class="btn text" id="jyClearSub" hidden>清空</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="field">
+            <input type="text" id="jyDraftName" placeholder="草稿名称，例如 104066 原剧" aria-label="草稿名称" autocomplete="off" />
+          </div>
+          <div class="row">
+            <button class="btn ghost" id="jyPickDraftDir">选择剪映草稿目录</button>
+            <span class="muted" id="jyDraftDirInfo"></span>
+          </div>
+        </div>
+
+        <div class="run-bar">
+          <button class="btn primary" id="jyRun" disabled>生成草稿</button>
+          <span class="run-note" id="jyNote"></span>
+        </div>
+
+        <div class="card log-card is-center" hidden>
+          <div class="log" id="jyLog" role="log" aria-label="生成日志"></div>
+        </div>
+        </div>
+      </section>
+
       <section class="page" id="page-compare">
         <div class="two-col">
           <div class="card drop" id="cmpDropA">
@@ -323,8 +373,10 @@
 <input type="file" id="cmpFolderA" webkitdirectory directory multiple hidden />
 <input type="file" id="cmpPickerB" accept=".srt" multiple hidden />
 <input type="file" id="cmpFolderB" webkitdirectory directory multiple hidden />
+<input type="file" id="jyVideoPicker" accept=".mp4,.mov,.m4v,.mkv,.avi" multiple hidden />
+<input type="file" id="jySubPicker" accept=".srt" multiple hidden />
 
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-<script type="module" src="js/app.js?v=20"></script>
+<script type="module" src="js/app.js?v=21"></script>
 </body>
 </html>

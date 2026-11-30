@@ -201,12 +201,18 @@ body {
   justify-content: center;
 }
 
+/* 剪映草稿的表单比其他页长，内容超出时从顶部开始，避免被裁掉 */
+#page-jianying.is-active:not(:has(#jyLog:not(:empty))) {
+  justify-content: safe center;
+}
+
 /* 内容宽度按复杂度分摊：单项内容窄栏居中，多列内容按比例铺开 */
 #page-home { max-width: none; }
 #page-repair,
 #page-project,
 #page-localize,
-#page-precheck { max-width: min(100%, clamp(720px, 68vw, 940px)); }
+#page-precheck,
+#page-jianying { max-width: min(100%, clamp(720px, 68vw, 940px)); }
 #page-compare { max-width: min(100%, 1240px); }
 
 /* 术语列表出来后才有真正需要宽度的内容，这时再放宽 */
