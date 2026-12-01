@@ -335,11 +335,28 @@ body.is-cover #page-home.is-active { min-height: 100vh; }
 
 .btn.ghost {
   background: #fff;
-  border-color: var(--border);
-  color: var(--text-2);
+  border-color: #f2cade;
+  color: #3d3d4a;
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgba(45, 45, 58, 0.06), 0 3px 10px rgba(45, 45, 58, 0.04);
 }
 
-.btn.ghost:hover { background: var(--primary-soft); border-color: #f0d5e3; }
+.btn.ghost:hover {
+  background: #fff;
+  border-color: #e7a9c6;
+  box-shadow: 0 2px 4px rgba(45, 45, 58, 0.09), 0 6px 16px rgba(45, 45, 58, 0.07);
+}
+
+.btn.ghost:active {
+  box-shadow: 0 1px 2px rgba(45, 45, 58, 0.08);
+  transform: translateY(1px);
+}
+
+/* 输入框占位提示：比正文浅一档、小一号，退到后面不抢镜 */
+input::placeholder {
+  color: #bcbcc6;
+  font-size: 12.5px;
+}
 
 .btn.text {
   background: transparent;
@@ -387,25 +404,30 @@ body.is-cover #page-home.is-active { min-height: 100vh; }
 }
 
 .jy-mini {
-  padding: 20px 16px;
-  min-height: 112px;
+  padding: 6px 0;
+  min-height: 96px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 13px;
   text-align: center;
-  border: 1px dashed #f2d7e4;
+  border: 1px dashed transparent;
   border-radius: 16px;
   transition: background 0.15s, border-color 0.15s;
 }
 
+/* 按钮在上、状态在下：先看到「点这里」，再看选中了什么 */
+.jy-mini > .row { order: 1; }
+
+/* 拖文件进来时才浮现虚线，平时保持干净 */
 .jy-mini.is-over {
   background: var(--primary-soft);
   border-color: var(--primary);
 }
 
 .jy-mini-state {
+  order: 2;
   font-size: 13.5px;
   color: var(--text-2);
   line-height: 1.5;
