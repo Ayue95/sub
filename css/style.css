@@ -1280,9 +1280,20 @@ body.is-cover #page-home.is-active { min-height: 100vh; }
 .pre-table tr:last-child td { border-bottom: none; }
 .pre-name { max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
 
-/* 分辨率：主流值淡化，少数派高亮 */
-.pre-table .res-cell.is-main { color: #b9bfc7; }
+/* 分辨率：主流值正常显示，少数派橙色加粗；数字用正文字体，避免等宽字体的带点零 */
+.pre-table .res-cell {
+  font-family: inherit;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.pre-table .res-cell .res-x {
+  display: inline-block;
+  padding: 0 7px;
+  color: #b9bfc7;
+  font-weight: 400;
+}
 .pre-table .res-cell.is-odd { color: #d97706; font-weight: 600; }
+.pre-table .res-cell.is-odd .res-x { color: #e5b072; }
 
 .pre-res-note { margin-left: 10px; }
 .pre-res-note.is-warn { color: #854f0b; }

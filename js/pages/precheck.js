@@ -342,12 +342,13 @@ function render(res) {
     const rk = e.width && e.height ? e.width + "x" + e.height : "";
     const isOdd = mainRes && rk && rk !== mainRes.key;
     const resCls = isOdd ? " is-odd" : rk ? " is-main" : "";
+    const resTxt = e.width ? `${e.width}<span class="res-x">×</span>${e.height}` : "—";
     const tr = document.createElement("tr");
     tr.innerHTML =
       `<td class="mono">${e.num ? String(e.num).padStart(2, "0") : "—"}</td>` +
       `<td class="pre-name">${e.name}</td>` +
       `<td class="mono">${fmtSize(e.size)}</td>` +
-      `<td class="mono res-cell${resCls}">${e.width ? e.width + " × " + e.height : "—"}</td>` +
+      `<td class="res-cell${resCls}">${resTxt}</td>` +
       `<td class="mono">${fmtFps(e.fps)}</td>` +
       `<td class="mono">${fmtDur(e.duration)}</td>` +
       `<td>${tags.length ? tags.map(([t, c]) => `<span class="pre-tag ${c}">${t}</span>`).join("") : '<span class="pre-tag ok">正常</span>'}</td>`;
@@ -396,7 +397,8 @@ function buildReportHtml(res) {
       const rk = e.width && e.height ? e.width + "x" + e.height : "";
       const isOdd = mainRes && rk && rk !== mainRes.key;
       const resCls = isOdd ? "res-odd" : rk ? "res-main" : "";
-      return `<tr><td class="mono">${e.num ? String(e.num).padStart(2, "0") : "—"}</td><td>${esc(e.name)}</td><td class="mono">${fmtSize(e.size)}</td><td class="mono ${resCls}">${e.width ? e.width + " × " + e.height : "—"}</td><td class="mono">${fmtFps(e.fps)}</td><td class="mono">${fmtDur(e.duration)}</td><td>${status}</td></tr>`;
+      const resTxt = e.width ? `${e.width}<span class="res-x">×</span>${e.height}` : "—";
+      return `<tr><td class="mono">${e.num ? String(e.num).padStart(2, "0") : "—"}</td><td>${esc(e.name)}</td><td class="mono">${fmtSize(e.size)}</td><td class="res-cell ${resCls}">${resTxt}</td><td class="mono">${fmtFps(e.fps)}</td><td class="mono">${fmtDur(e.duration)}</td><td>${status}</td></tr>`;
     })
     .join("");
 
@@ -428,8 +430,10 @@ th { font-size: 12px; color: #8a8f98; font-weight: 400; text-align: left; paddin
 td { font-size: 13px; padding: 8px; border-bottom: 1px solid #f4f5f7; }
 tr:last-child td { border-bottom: none; }
 .mono { font-family: Consolas, Menlo, monospace; color: #5f5e5a; }
-.res-main { color: #b8bcc4; }
+.res-cell { font-family: inherit; color: #3a3a38; font-variant-numeric: tabular-nums; }
+.res-cell .res-x { display: inline-block; padding: 0 7px; color: #b9bfc7; font-weight: 400; }
 .res-odd { color: #d97706; font-weight: 600; }
+.res-odd .res-x { color: #e5b072; }
 .tag { font-size: 11.5px; padding: 1px 8px; border-radius: 99px; margin-right: 4px; white-space: nowrap; }
 .tag.ok { background: #eaf3de; color: #3b6d11; }
 .tag.danger { background: #fcebeb; color: #a32d2d; }
