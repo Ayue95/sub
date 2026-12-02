@@ -8,7 +8,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=1" />
 <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png?v=1" />
 <link rel="apple-touch-icon" href="assets/apple-180.png?v=1" />
-<link rel="stylesheet" href="css/style.css?v=58" />
+<link rel="stylesheet" href="css/style.css?v=59" />
 </head>
 <body class="is-cover">
 
@@ -332,17 +332,17 @@
         </div>
         <div class="page-body">
         <div class="card is-center" id="projDirectoryCard">
-          <div class="drop-hint">项目位置</div>
           <div class="row">
-            <button class="btn ghost" id="projPickDir">选择项目文件夹</button>
+            <button class="btn ghost" id="projPickDir">选择项目位置</button>
             <span class="muted" id="projDirInfo"></span>
           </div>
         </div>
         <div class="card">
-          <div class="field">
-            <input type="text" id="projName" placeholder="ID / 剧名" aria-label="ID / 剧名" autocomplete="off" />
-          </div>
           <div class="language-rows">
+            <div class="language-row">
+              <label class="language-label" for="projName">ID 剧名</label>
+              <input class="language-input" type="text" id="projName" placeholder="例 101234 原剧" autocomplete="off" />
+            </div>
             <div class="language-row">
               <span class="language-label" id="projSrcLabel">源语言</span>
               <div class="language-options" id="projSrc" role="radiogroup" aria-labelledby="projSrcLabel"></div>
@@ -380,6 +380,6 @@
 <input type="file" id="jySubPicker" accept=".srt" multiple hidden />
 
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-<script type="module" src="js/app.js?v=28"></script>
+<script type="module" src="js/app.js?v=29"></script>
 </body>
 </html>

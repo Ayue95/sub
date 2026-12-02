@@ -19,8 +19,6 @@ const state = {
   busy: false,
 };
 
-const PATH_KEY = "jy.lastVideoPath";
-
 /* ---------------- MP4 / MOV 头部解析 ---------------- */
 
 function str4(dv, p) {
@@ -854,20 +852,8 @@ export function initJianying() {
     refreshRun();
   });
 
-  // 上次用过的视频路径直接填回来，同一部剧不用反复粘
-  try {
-    const saved = localStorage.getItem(PATH_KEY);
-    if (saved) el("jyVideoPath").value = saved;
-  } catch {
-    /* 隐私模式下拿不到，忽略 */
-  }
-
+  // 不再自动填回上次的路径：框里空着时，才看得到「怎么复制路径」的提示
   el("jyVideoPath").addEventListener("input", () => {
-    try {
-      localStorage.setItem(PATH_KEY, el("jyVideoPath").value.trim());
-    } catch {
-      /* 存不了也不影响使用 */
-    }
     checkPath();
     refreshRun();
   });
