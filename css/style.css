@@ -199,7 +199,8 @@ body {
 #page-repair.is-active:not(:has(#repairResult:not([hidden]))),
 #page-project.is-active:not(:has(#projLog:not(:empty))),
 #page-localize.is-active:not(:has(#locWorkspace:not([hidden]))),
-#page-precheck.is-active:not(:has(#preWorkspace:not([hidden]))) {
+#page-precheck.is-active:not(:has(#preWorkspace:not([hidden]))),
+#page-proofread.is-active:not(:has(#pfWorkspace:not([hidden]))) {
   justify-content: center;
 }
 
@@ -214,6 +215,7 @@ body {
 #page-project,
 #page-localize,
 #page-precheck,
+#page-proofread,
 #page-jianying { max-width: min(100%, clamp(720px, 68vw, 940px)); }
 #page-compare { max-width: min(100%, 1240px); }
 #page-glossary { max-width: min(100%, 1240px); }
