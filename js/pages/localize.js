@@ -1,5 +1,5 @@
-import { fileToBase64, base64ToBlob, downloadBlob } from "../pyodide-bridge.js";
-import { createSaveControls, collectSrtFromDir, writeFilesInto } from "../save.js?v=2";
+import { fileToBase64 } from "../pyodide-bridge.js";
+import { createSaveControls, collectSrtFromDir, writeFilesInto } from "../save.js?v=5";
 
 const el = (id) => document.getElementById(id);
 
@@ -94,7 +94,8 @@ function setExcel(file) {
   refreshScanState();
 }
 
-function setFiles(list) {
+function setFiles(list, sourceDir = null) {
+  state.dirHandle = sourceDir;
   state.files = list.filter((f) => isSrt(f.name));
   const info = el("locFileInfo");
   if (!state.files.length) {
@@ -466,7 +467,7 @@ async function renderResult(res) {
       hint.classList.add("is-ok");
     } catch (err) {
       hint.textContent = "自动保存失败：" + String((err && err.message) || err);
-      box.appendChild(createSaveControls("替换", res.files));
+      box.appendChild(createSaveControls("替换", res.files, state.dirHandle));
     }
     return;
   }
@@ -599,8 +600,7 @@ export function initLocalize(bridge) {
       }
       try {
         const files = await collectSrtFromDir(dir, []);
-        state.dirHandle = dir;
-        setFiles(files);
+        setFiles(files, dir);
         return;
       } catch (err) {
         state.dirHandle = null;
@@ -610,12 +610,10 @@ export function initLocalize(bridge) {
   });
 
   el("locFilePicker").addEventListener("change", (e) => {
-    state.dirHandle = null;
     setFiles(Array.from(e.target.files || []));
     e.target.value = "";
   });
   el("locFolderPicker").addEventListener("change", (e) => {
-    state.dirHandle = null;
     setFiles(Array.from(e.target.files || []));
     e.target.value = "";
   });

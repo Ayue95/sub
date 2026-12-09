@@ -1,4 +1,5 @@
-import { fileToBase64, base64ToBlob, downloadBlob } from "../pyodide-bridge.js";
+import { fileToBase64, base64ToBlob } from "../pyodide-bridge.js";
+import { collectSrtFromDir, saveBlobToOriginalFolder } from "../save.js?v=5";
 
 const el = (id) => document.getElementById(id);
 const isSrt = (name) => /\.srt$/i.test(name || "");
@@ -42,7 +43,7 @@ async function walkEntries(entries, out) {
 }
 
 export function initCompare(bridge) {
-  const state = { a: [], b: [], busy: false };
+  const state = { a: [], b: [], aDir: null, bDir: null, busy: false };
 
   function log(text, cls) {
     const box = el("cmpLog");
@@ -70,13 +71,14 @@ export function initCompare(bridge) {
     const ready = state.a.length > 0 && state.b.length > 0 && !state.busy;
     el("runCompare").disabled = !ready;
     el("cmpHint").textContent = ready
-      ? `手动版 ${state.a.length} 个 · 网站版 ${state.b.length} 个`
+      ? `手动版 ${state.a.length} 个 · 网站版 ${state.b.length} 个 · 报告保存到手动版原文件夹`
       : "";
   }
 
-  function setSide(side, files) {
+  function setSide(side, files, sourceDir = null) {
     const list = Array.from(files || []).filter((f) => isSrt(f.name));
     state[side] = list;
+    state[side + "Dir"] = sourceDir;
 
     const info = el(side === "a" ? "cmpInfoA" : "cmpInfoB");
     const clearBtn = el(side === "a" ? "cmpClearA" : "cmpClearB");
@@ -169,12 +171,35 @@ export function initCompare(bridge) {
     if (res.excel_b64) {
       const btn = document.createElement("button");
       btn.className = "btn primary";
-      btn.textContent = "下载 Excel 报告";
-      btn.addEventListener("click", () => {
-        downloadBlob(
-          base64ToBlob(res.excel_b64, XLSX_MIME),
-          res.excel_name || "字幕对比报告.xlsx"
-        );
+      btn.textContent = "保存 Excel 报告到原文件夹";
+      btn.addEventListener("click", async () => {
+        const oldText = btn.textContent;
+        btn.disabled = true;
+        btn.classList.remove("is-err");
+        btn.textContent = "正在保存…";
+        try {
+          const blob = base64ToBlob(res.excel_b64, XLSX_MIME);
+          const saved = await saveBlobToOriginalFolder(
+            res.excel_name || "字幕对比报告.xlsx",
+            blob,
+            state.aDir,
+            "sub-compare-report",
+          );
+          btn.textContent = "已保存到「" + saved.path + "」";
+          btn.classList.remove("is-err");
+        } catch (error) {
+          if (error && error.name === "AbortError") {
+            btn.textContent = oldText;
+          } else {
+            btn.textContent = "保存失败：" + String((error && error.message) || error);
+            btn.classList.add("is-err");
+          }
+        } finally {
+          btn.disabled = false;
+          if (!btn.classList.contains("is-err") && btn.textContent === "正在保存…") {
+            btn.textContent = oldText;
+          }
+        }
       });
       actions.appendChild(btn);
     } else {
@@ -249,10 +274,26 @@ export function initCompare(bridge) {
     }
   }
 
+  const pickSideFolder = async (side) => {
+    if (typeof window.showDirectoryPicker !== "function") {
+      el(side === "a" ? "cmpFolderA" : "cmpFolderB").click();
+      return;
+    }
+    try {
+      const dir = await window.showDirectoryPicker({ mode: side === "a" ? "readwrite" : "read", id: "sub-compare-" + side });
+      const files = await collectSrtFromDir(dir, []);
+      setSide(side, files, dir);
+    } catch (error) {
+      if (!error || error.name !== "AbortError") {
+        el("cmpHint").textContent = "读取文件夹失败：" + String((error && error.message) || error);
+      }
+    }
+  };
+
   el("cmpPickA").addEventListener("click", () => el("cmpPickerA").click());
-  el("cmpPickAFolder").addEventListener("click", () => el("cmpFolderA").click());
+  el("cmpPickAFolder").addEventListener("click", () => pickSideFolder("a"));
   el("cmpPickB").addEventListener("click", () => el("cmpPickerB").click());
-  el("cmpPickBFolder").addEventListener("click", () => el("cmpFolderB").click());
+  el("cmpPickBFolder").addEventListener("click", () => pickSideFolder("b"));
 
   el("cmpPickerA").addEventListener("change", (e) => {
     setSide("a", e.target.files);

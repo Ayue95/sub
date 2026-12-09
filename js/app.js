@@ -1,15 +1,15 @@
 import {
   PyBridge,
   fileToBase64,
-  base64ToBlob,
-  downloadBlob,
 } from "./pyodide-bridge.js";
-import { initLocalize } from "./pages/localize.js?v=17";
-import { initCompare } from "./pages/compare.js?v=7";
-import { initProject, initLanguageChoices } from "./pages/project.js?v=7";
-import { initPrecheck } from "./pages/precheck.js?v=7";
+import { initLocalize } from "./pages/localize.js?v=19";
+import { initCompare } from "./pages/compare.js?v=9";
+import { initProject, initLanguageChoices } from "./pages/project.js?v=8";
+import { initPrecheck } from "./pages/precheck.js?v=8";
+import { initProofread } from "./pages/proofread.js?v=2";
 import { initJianying } from "./pages/jianying.js?v=7";
-import { createSaveControls, collectSrtFromDir, writeFilesInto } from "./save.js?v=2";
+import { initGlossary } from "./pages/glossary.js?v=2";
+import { createSaveControls, collectSrtFromDir, writeFilesInto } from "./save.js?v=5";
 
 // 显示名可以精简，传给原算法的语言名称保持不变。
 const REPAIR_LANG_VALUES = { "中文": "简体中文", "西语": "西班牙语" };
@@ -63,7 +63,8 @@ function isSrt(name) {
   return /\.srt$/i.test(name || "");
 }
 
-function setFiles(list) {
+function setFiles(list, sourceDir = null) {
+  dirHandle = sourceDir;
   selectedFiles = list.filter((f) => isSrt(f.name));
   const info = el("fileInfo");
   const runBtn = el("runRepair");
@@ -119,7 +120,7 @@ async function renderResult(res) {
     : `<div>检测结果 <b class="is-ok">全部正常</b></div>`;
   summary.innerHTML =
     `<div>成功 <b>${res.success}</b> / ${res.total}</div>` +
-    `<div>可下载 <b>${okFiles.length}</b> 个</div>` +
+    `<div>输出文件 <b>${okFiles.length}</b> 个</div>` +
     `<div>目标语言 <b>${currentLang}</b></div>` +
     problemLine;
 
@@ -138,7 +139,7 @@ async function renderResult(res) {
         hint.classList.add("is-ok");
       } catch (err) {
         hint.textContent = "自动保存失败：" + String((err && err.message) || err);
-        actions.appendChild(createSaveControls("修复", okFiles));
+        actions.appendChild(createSaveControls("修复", okFiles, dirHandle));
       }
     } else {
       actions.appendChild(createSaveControls("修复", okFiles));
@@ -204,8 +205,7 @@ function bindEvents() {
       }
       try {
         const files = await collectSrtFromDir(dir, []);
-        dirHandle = dir;
-        setFiles(files);
+        setFiles(files, dir);
         return;
       } catch (err) {
         dirHandle = null;
@@ -215,13 +215,11 @@ function bindEvents() {
   });
 
   el("filePicker").addEventListener("change", (e) => {
-    dirHandle = null;
     setFiles(Array.from(e.target.files || []));
     e.target.value = "";
   });
 
   el("folderPicker").addEventListener("change", (e) => {
-    dirHandle = null;
     setFiles(Array.from(e.target.files || []));
     e.target.value = "";
   });
@@ -301,7 +299,9 @@ async function boot() {
   initCompare(bridge);
   initProject(bridge);
   initPrecheck();
+  initProofread();
   initJianying();
+  initGlossary();
 
   try {
     await bridge.init();

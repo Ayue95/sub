@@ -1,4 +1,4 @@
-import { base64ToBlob, downloadBlob } from "../pyodide-bridge.js";
+import { base64ToBlob } from "../pyodide-bridge.js";
 
 const el = (id) => document.getElementById(id);
 
@@ -49,15 +49,18 @@ export function initProject(bridge) {
   const getTargetLanguage = initLanguageChoices(el("projDst"), "英语");
 
   el("projDirInfo").textContent = "";
-  // 不支持目录写入时只保留可执行的 ZIP 入口，不展示无效按钮。
-  el("projDirectoryCard").hidden = !supportsFS;
-  if (!supportsFS) el("runProject").textContent = "生成并下载 ZIP";
+  el("projDirectoryCard").hidden = false;
+  el("projDirInfo").textContent = supportsFS
+    ? "新项目文件夹会创建在这里。"
+    : "请用 Chrome 或 Edge 直接写入所选位置；此浏览器不会把项目下载到其他位置。";
+  el("runProject").disabled = !supportsFS;
 
   el("projPickDir").addEventListener("click", async () => {
     if (!supportsFS) return;
     try {
       dirHandle = await window.showDirectoryPicker({ mode: "readwrite" });
-      el("projDirInfo").textContent = dirHandle.name;
+      el("projDirInfo").textContent = "将创建在「" + dirHandle.name + "」中";
+      el("runProject").disabled = false;
     } catch (err) {
       /* 用户取消，保持原状 */
     }
@@ -92,39 +95,21 @@ export function initProject(bridge) {
     return `已写入：${root.name} / ${spec.name}`;
   }
 
-  async function buildZip(spec) {
-    if (!window.JSZip) throw new Error("ZIP 组件未加载，请刷新页面重试");
-
-    const zip = new window.JSZip();
-    // 直接建在压缩包根目录，解压后只有「项目名」这一层，不会出现套娃
-    const root = zip;
-    log(`🚀 正在打包项目: ${spec.name} (${spec.src} ➔ ${spec.dst})`);
-
-    for (const node of spec.tree) {
-      const main = root.folder(node.name);
-      log(`  ├── 📁 ${node.name}`);
-      for (const child of node.children) {
-        main.folder(child);
-        log(`  │     └── 📂 ${child}`);
-      }
-    }
-
-    if (spec.excel_b64) {
-      root.file(spec.excel_name, base64ToBlob(spec.excel_b64, XLSX_MIME));
-      log(`  └── 📊 📄 已自动生成: ${spec.excel_name} (带标准表头)`);
-    }
-
-    const blob = await zip.generateAsync({ type: "blob" });
-    downloadBlob(blob, spec.name + ".zip");
-    return `已打包下载：${spec.name}.zip`;
-  }
-
   async function run() {
     if (busy) return;
 
     const name = el("projName").value.trim();
     const src = getSourceLanguage();
     const dst = getTargetLanguage();
+
+    if (!supportsFS) {
+      log("⚠️ 请使用 Chrome 或 Edge，直接在指定文件夹内创建项目。", "line-warn");
+      return;
+    }
+    if (!dirHandle) {
+      log("⚠️ 先选择项目文件夹，项目会生成在所选文件夹内。", "line-warn");
+      return;
+    }
 
     if (!name) {
       log("⚠️ 请先填写 ID 剧名", "line-warn");
@@ -151,12 +136,7 @@ export function initProject(bridge) {
         log(`⚠️ 本地化清单生成失败: ${spec.excel_error}`, "line-warn");
       }
 
-      let done;
-      if (dirHandle && supportsFS) {
-        done = await writeToDisk(spec);
-      } else {
-        done = await buildZip(spec);
-      }
+      const done = await writeToDisk(spec);
 
       log(`🎉 一键立项完成！${done}`, "line-ok");
       el("projName").value = "";
@@ -164,8 +144,8 @@ export function initProject(bridge) {
       log("❌ 创建失败: " + String((err && err.message) || err), "line-err");
     } finally {
       busy = false;
-      btn.disabled = false;
-      btn.textContent = supportsFS ? "一键生成标准目录" : "生成并下载 ZIP";
+      btn.disabled = !supportsFS || !dirHandle;
+      btn.textContent = "一键生成标准目录";
     }
   }
 

@@ -1,3 +1,5 @@
+import { collectFilesFromDir, saveBlobToOriginalFolder } from "../save.js?v=5";
+
 const el = (id) => document.getElementById(id);
 
 const VIDEO_EXT = /\.(mp4|mov|m4v|mkv|avi)$/i;
@@ -7,6 +9,7 @@ const SHORT_SEC = 10;
 
 let picked = [];
 let result = null;
+let sourceDirHandle = null;
 
 /* ---------------- MP4 / MOV 头部解析 ---------------- */
 
@@ -483,7 +486,9 @@ function updatePicked() {
   el("runPrecheck").disabled = !picked.length;
 }
 
-function addFiles(files) {
+function addFiles(files, sourceDir = null) {
+  if (sourceDir) picked = [];
+  sourceDirHandle = sourceDir;
   const seen = new Set(picked.map((f) => f.name + "|" + f.size));
   files.forEach((f) => {
     if (!VIDEO_EXT.test(f.name)) return;
@@ -498,6 +503,7 @@ function addFiles(files) {
 function clearAll() {
   picked = [];
   result = null;
+  sourceDirHandle = null;
   el("preWorkspace").hidden = true;
   el("preNote").textContent = "";
   updatePicked();
@@ -559,21 +565,49 @@ async function run() {
   el("runPrecheck").disabled = false;
 }
 
-function saveReport() {
+async function saveReport() {
   if (!result) return;
   const html = buildReportHtml(result);
   const blob = new Blob([html], { type: "text/html;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "原剧体检报告.html";
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  const button = el("preSaveReport");
+  button.disabled = true;
+  const oldText = button.textContent;
+  button.textContent = "正在保存…";
+  try {
+    const saved = await saveBlobToOriginalFolder(
+      "原剧体检报告.html",
+      blob,
+      sourceDirHandle,
+      "sub-precheck-report",
+    );
+    el("preNote").textContent = "已保存到「" + saved.path + "」。";
+  } catch (error) {
+    el("preNote").textContent = error && error.name === "AbortError"
+      ? "已取消，未生成报告。"
+      : "保存失败：" + String((error && error.message) || error);
+  } finally {
+    button.disabled = false;
+    button.textContent = oldText;
+  }
 }
 
 export function initPrecheck() {
   el("prePickFiles").addEventListener("click", () => el("preFilePicker").click());
-  el("prePickFolder").addEventListener("click", () => el("preFolderPicker").click());
+  el("prePickFolder").addEventListener("click", async () => {
+    if (typeof window.showDirectoryPicker !== "function") {
+      el("preFolderPicker").click();
+      return;
+    }
+    try {
+      const dir = await window.showDirectoryPicker({ mode: "readwrite", id: "sub-precheck-source" });
+      const files = await collectFilesFromDir(dir, (name) => VIDEO_EXT.test(name));
+      addFiles(files, dir);
+    } catch (error) {
+      if (!error || error.name !== "AbortError") {
+        el("preNote").textContent = "读取文件夹失败：" + String((error && error.message) || error);
+      }
+    }
+  });
 
   el("preFilePicker").addEventListener("change", (e) => {
     addFiles([...e.target.files]);

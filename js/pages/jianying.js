@@ -14,7 +14,8 @@ const SUB_EXT = /\.srt$/i;
 const state = {
   videos: [], // { file, name, num, duration, width, height }
   subs: [], // { file, name, num, lang, cues }
-  draftDir: null,
+  draftDir: null, // 草稿生成在视频原文件夹内
+  videoSourceDir: null,
   videoDirName: "", // 所选视频文件夹名，用来核对粘贴的路径
   busy: false,
 };
@@ -195,7 +196,7 @@ async function pickVideoFolder() {
   }
   let dir;
   try {
-    dir = await window.showDirectoryPicker({ mode: "read", id: "jy-video-in" });
+    dir = await window.showDirectoryPicker({ mode: "readwrite", id: "jy-video-in" });
   } catch {
     return;
   }
@@ -211,6 +212,15 @@ async function loadVideoDir(dir) {
   }
   files.sort((a, b) => (numOf(a.name) ?? 0) - (numOf(b.name) ?? 0));
   if (!files.length) {
+    state.videos = [];
+    state.draftDir = null;
+    state.videoSourceDir = null;
+    state.videoDirName = "";
+    el("jyVideoInfo").textContent = "";
+    el("jyDraftDirInfo").textContent = "选择视频文件夹时会自动使用该目录；单独选视频时，请在此选择视频原文件夹。";
+    el("jyDraftDirInfo").classList.remove("is-set");
+    el("jyPickDraftDir").disabled = false;
+    refreshRun();
     setNote("这个文件夹里没有视频", "is-warn");
     return;
   }
@@ -230,6 +240,11 @@ async function loadVideoDir(dir) {
   }
   state.videos = list;
   state.videoDirName = dir.name;
+  state.draftDir = dir;
+  state.videoSourceDir = dir;
+  el("jyPickDraftDir").disabled = true;
+  el("jyDraftDirInfo").textContent = "写入视频原文件夹「" + dir.name + "」/草稿名";
+  el("jyDraftDirInfo").classList.add("is-set");
 
   const total = list.reduce((s, v) => s + v.duration, 0) / 1e6;
   el("jyVideoInfo").textContent = `${dir.name} · ${list.length} 个视频 · 总时长 ${fmtDur(total)}`;
@@ -316,6 +331,13 @@ function pickFilesInto(input, handler) {
     if (handler === "video") {
       list.sort((a, b) => (a.num ?? 0) - (b.num ?? 0));
       state.videos = list;
+      state.draftDir = null;
+      state.videoSourceDir = null;
+      el("jyPickDraftDir").disabled = false;
+      const rel = files.find((file) => file.webkitRelativePath)?.webkitRelativePath || "";
+      state.videoDirName = rel ? rel.split("/")[0] : "";
+      el("jyDraftDirInfo").textContent = "单独选择视频时，请在此选择视频原文件夹作为草稿保存位置。";
+      el("jyDraftDirInfo").classList.remove("is-set");
       const total = list.reduce((s, v) => s + v.duration, 0) / 1e6;
       el("jyVideoInfo").textContent = `${list.length} 个视频 · 总时长 ${fmtDur(total)}`;
       el("jyClearVideo").hidden = false;
@@ -335,13 +357,25 @@ async function pickDraftDir() {
     setNote("这个浏览器不支持直接写入文件夹，请用 Chrome 或 Edge", "is-err");
     return;
   }
+  if (state.videoSourceDir) {
+    state.draftDir = state.videoSourceDir;
+    el("jyDraftDirInfo").textContent = "写入视频原文件夹「" + state.draftDir.name + "」/草稿名";
+    el("jyDraftDirInfo").classList.add("is-set");
+    refreshRun();
+    return;
+  }
   try {
-    state.draftDir = await window.showDirectoryPicker({ mode: "readwrite", id: "jy-draft-root" });
+    const dir = await window.showDirectoryPicker({ mode: "readwrite", id: "jy-video-output" });
+    if (state.videoDirName && dir.name !== state.videoDirName) {
+      setNote("请选择视频原文件夹「" + state.videoDirName + "」，草稿会保存在该文件夹内。", "is-warn");
+      return;
+    }
+    state.draftDir = dir;
   } catch {
     return;
   }
   const info = el("jyDraftDirInfo");
-  info.textContent = state.draftDir.name;
+  info.textContent = "写入视频原文件夹「" + state.draftDir.name + "」/草稿名";
   info.classList.add("is-set");
   refreshRun();
 }
@@ -750,7 +784,7 @@ async function run() {
     return;
   }
   if (!state.draftDir) {
-    setNote("先选择剪映草稿目录", "is-warn");
+    setNote("先选择视频原文件夹作为草稿保存位置", "is-warn");
     return;
   }
 
@@ -818,7 +852,7 @@ async function run() {
     await writeFile(tlDir, "draft_content.json", draft.content);
 
     log(`✔ 草稿「${draftName}」已写入 ${state.draftDir.name}`, "line-ok");
-    log("打开剪映即可看到排好的轨道。生成前请确认剪映已关闭，否则可能被它覆盖。");
+    log("草稿已保存在视频原文件夹。剪映是否会自动显示取决于本机草稿目录设置；没有自动复制到其他目录。");
     setNote("完成", "is-ok");
   } catch (err) {
     log("❌ " + String((err && err.message) || err), "line-err");
@@ -840,8 +874,13 @@ export function initJianying() {
 
   el("jyClearVideo").addEventListener("click", () => {
     state.videos = [];
+    state.draftDir = null;
+    state.videoSourceDir = null;
     state.videoDirName = "";
     el("jyVideoInfo").textContent = "";
+    el("jyDraftDirInfo").textContent = "选择视频文件夹时会自动使用该目录；单独选视频时，请在此选择视频原文件夹。";
+    el("jyDraftDirInfo").classList.remove("is-set");
+    el("jyPickDraftDir").disabled = false;
     el("jyClearVideo").hidden = true;
     refreshRun();
   });
@@ -900,6 +939,12 @@ export function initJianying() {
       list.sort((a, b) => (a.num ?? 0) - (b.num ?? 0));
       if (kind === "video") {
         state.videos = list;
+        state.draftDir = null;
+        state.videoSourceDir = null;
+        state.videoDirName = "";
+        el("jyPickDraftDir").disabled = false;
+        el("jyDraftDirInfo").textContent = "拖入视频后，请在此选择视频原文件夹作为草稿保存位置。";
+        el("jyDraftDirInfo").classList.remove("is-set");
         const total = list.reduce((s, v) => s + v.duration, 0) / 1e6;
         el("jyVideoInfo").textContent = `${list.length} 个视频 · 总时长 ${fmtDur(total)}`;
         el("jyClearVideo").hidden = false;

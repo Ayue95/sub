@@ -8,7 +8,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=1" />
 <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png?v=1" />
 <link rel="apple-touch-icon" href="assets/apple-180.png?v=1" />
-<link rel="stylesheet" href="css/style.css?v=59" />
+<link rel="stylesheet" href="css/style.css?v=63" />
 </head>
 <body class="is-cover">
 
@@ -57,9 +57,11 @@
       <button class="nav-item is-active" data-page="home">首页</button>
       <button class="nav-item" data-page="project">一键立项</button>
       <button class="nav-item" data-page="precheck">原剧体检</button>
+      <button class="nav-item" data-page="proofread">译前校对</button>
       <button class="nav-item" data-page="localize">ST ↔ TT</button>
       <button class="nav-item" data-page="repair">SRT 修复</button>
       <button class="nav-item" data-page="jianying">剪映草稿</button>
+      <button class="nav-item" data-page="glossary">Glossary</button>
       <button class="nav-item is-hidden" data-page="compare">对比工具</button>
     </nav>
   </aside>
@@ -131,6 +133,7 @@
             <button class="btn ghost" id="prePickFolder">选择视频文件夹</button>
             <button class="btn text" id="preClear" hidden>清空</button>
           </div>
+          <div class="muted">体检报告会保存在所选视频原文件夹内。单独选文件时，保存报告前会让你指定原文件夹。</div>
         </div>
 
         <div class="run-bar">
@@ -159,6 +162,64 @@
           <div class="replace-bar">
             <span class="muted" id="preStats"></span>
             <button class="btn ghost" id="preSaveReport">保存体检报告</button>
+          </div>
+        </div>
+        </div>
+      </section>
+
+      <section class="page" id="page-proofread">
+        <div class="page-head">
+          <h2>译前校对</h2>
+          <p>选择视频与字幕 → 听声音找出没人在说话的字幕、可疑碎片与时间轴错位</p>
+        </div>
+        <div class="page-body">
+        <div class="card jy-block">
+          <div class="jy-pair">
+            <div class="jy-mini" id="pfVideoDrop">
+              <div class="jy-mini-state" id="pfVideoInfo"></div>
+              <div class="row">
+                <button class="btn ghost" id="pfPickVideo">选择视频文件夹</button>
+                <button class="btn text" id="pfClearVideo" hidden>清空</button>
+              </div>
+            </div>
+            <div class="jy-mini" id="pfSubDrop">
+              <div class="jy-mini-state" id="pfSubInfo"></div>
+              <div class="row">
+                <button class="btn ghost" id="pfPickSub">选择字幕文件夹</button>
+                <button class="btn text" id="pfClearSub" hidden>清空</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="run-bar">
+          <button class="btn primary" id="pfRun" disabled>开始校对</button>
+          <span class="run-note" id="pfNote"></span>
+        </div>
+
+        <div class="card log-card is-center" hidden>
+          <div class="log" id="pfLog" role="log" aria-label="校对进度"></div>
+        </div>
+
+        <div id="pfWorkspace" hidden>
+          <div class="pre-verdict" id="pfVerdict"></div>
+          <div class="pre-issues" id="pfIssues"></div>
+
+          <div class="card">
+            <div class="card-label">问题清单<span class="pre-res-note" id="pfCountNote"></span></div>
+            <div class="pre-table-wrap">
+              <table class="pre-table">
+                <thead>
+                  <tr><th>集</th><th>时间</th><th>类型</th><th>字幕</th><th>依据</th></tr>
+                </thead>
+                <tbody id="pfRows"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="replace-bar">
+            <span class="muted" id="pfStats"></span>
+            <button class="btn ghost" id="pfSave">导出问题清单</button>
           </div>
         </div>
         </div>
@@ -264,8 +325,8 @@
         <div class="card jy-block">
           <div class="jy-line">
             <span class="jy-label">草稿位置</span>
-            <button class="btn ghost" id="jyPickDraftDir">选择剪映草稿目录</button>
-            <span class="jy-dir" id="jyDraftDirInfo">查看方法：打开剪映 → 右上角全局设置 → 草稿位置</span>
+            <button class="btn ghost" id="jyPickDraftDir">选择视频原文件夹</button>
+            <span class="jy-dir" id="jyDraftDirInfo">选择视频文件夹时会自动使用该目录；单独选视频时，请在此选择视频原文件夹。</span>
           </div>
           <div class="jy-line">
             <span class="jy-label">草稿命名</span>
@@ -328,7 +389,7 @@
       <section class="page" id="page-project">
         <div class="page-head">
           <h2>一键立项</h2>
-          <p>选择位置，填写剧ID + 剧名 → 一键生成标准的本地化多层级文件夹</p>
+          <p>选择目标文件夹，填写剧ID + 剧名 → 在目标文件夹内生成标准的本地化多层级文件夹</p>
         </div>
         <div class="page-body">
         <div class="card is-center" id="projDirectoryCard">
@@ -361,6 +422,60 @@
         </div>
         </div>
       </section>
+
+      <section class="page" id="page-glossary">
+        <div class="page-head">
+          <h2>Glossary</h2>
+          <p>从整季中文字幕提取术语候选。规则在浏览器本地运行，不调用 AI 或外部 API。</p>
+        </div>
+        <div class="page-body glossary-body">
+          <div class="card glossary-input" id="glossaryDrop">
+            <div class="card-label">导入中文字幕</div>
+            <div class="glossary-actions">
+              <button class="btn ghost" id="glossaryPickFiles" type="button">选择字幕文件</button>
+              <button class="btn ghost" id="glossaryPickFolder" type="button">选择字幕文件夹</button>
+              <button class="btn text" id="glossaryClear" type="button" hidden>清空</button>
+              <span class="muted" id="glossaryFileInfo">可多选 .srt，也可以直接把文件拖到这里</span>
+            </div>
+            <div class="glossary-local-note">提取范围：人物称呼、机构/地点、项目/系统、道具等常见后缀；默认只显示出现 2 次及以上的候选。CSV 保存到这批字幕所在的原文件夹。</div>
+            <div class="glossary-local-note" id="glossarySaveNote" role="status"></div>
+          </div>
+
+          <div class="row actions is-center glossary-run-row">
+            <button class="btn primary" id="glossaryRun" type="button" disabled>生成候选清单</button>
+          </div>
+          <div class="card glossary-log" id="glossaryLog" role="status" hidden></div>
+
+          <div class="card glossary-results" id="glossaryResults" hidden>
+            <div class="glossary-result-head">
+              <div>
+                <div class="glossary-result-title">术语候选</div>
+                <div class="muted" id="glossarySummary"></div>
+              </div>
+              <button class="btn ghost" id="glossaryDownload" type="button" disabled>保存 CSV 到原文件夹</button>
+            </div>
+            <div class="glossary-toolbar">
+              <input class="glossary-search" id="glossarySearch" type="search" placeholder="搜索候选词或字幕证据" aria-label="搜索术语候选" />
+              <select id="glossaryType" aria-label="按候选类型筛选">
+                <option value="">所有类型</option>
+                <option>人物称呼</option>
+                <option>组织/地点</option>
+                <option>项目/系统</option>
+                <option>物件/作品</option>
+                <option>泛称/后缀</option>
+              </select>
+              <label class="glossary-once"><input id="glossaryIncludeOnce" type="checkbox" />包含只出现 1 次的候选</label>
+            </div>
+            <div class="glossary-table-wrap">
+              <table class="glossary-table">
+                <thead><tr><th>候选词</th><th>类型</th><th>次数</th><th>集数</th><th>字幕证据</th></tr></thead>
+                <tbody id="glossaryRows"></tbody>
+              </table>
+            </div>
+            <div class="glossary-footnote">规则候选不是最终术语表，可能漏掉没有明显后缀的词，也可能包含普通称呼。保存 CSV 后可用 Excel 打开，复核并填写译名；Gender、Target、Intro、Profile 暂留空。文件会写回选择的原字幕文件夹。</div>
+          </div>
+        </div>
+      </section>
     </div>
   </main>
 </div>
@@ -369,6 +484,8 @@
 <input type="file" id="folderPicker" webkitdirectory directory multiple hidden />
 <input type="file" id="preFilePicker" accept=".mp4,.mov,.m4v,.mkv,.avi" multiple hidden />
 <input type="file" id="preFolderPicker" webkitdirectory directory multiple hidden />
+<input type="file" id="pfVideoPicker" accept=".mp4,.mov,.m4v,.mkv,.avi" multiple hidden />
+<input type="file" id="pfSubPicker" accept=".srt" multiple hidden />
 <input type="file" id="excelPicker" accept=".xlsx,.xls" hidden />
 <input type="file" id="locFilePicker" accept=".srt" multiple hidden />
 <input type="file" id="locFolderPicker" webkitdirectory directory multiple hidden />
@@ -378,8 +495,9 @@
 <input type="file" id="cmpFolderB" webkitdirectory directory multiple hidden />
 <input type="file" id="jyVideoPicker" accept=".mp4,.mov,.m4v,.mkv,.avi" multiple hidden />
 <input type="file" id="jySubPicker" accept=".srt" multiple hidden />
+<input type="file" id="glossaryFilePicker" accept=".srt" multiple hidden />
+<input type="file" id="glossaryFolderPicker" webkitdirectory directory multiple hidden />
 
-<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-<script type="module" src="js/app.js?v=29"></script>
+<script type="module" src="js/app.js?v=35"></script>
 </body>
 </html>

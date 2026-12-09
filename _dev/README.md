@@ -20,6 +20,7 @@
 |---|---|
 | `check-all-auto.js` | SRT 修复 + ST↔TT 替换全流程，验证自动写入「修复」/「替换」文件夹 |
 | `check-precheck.js` | 原剧体检，需要 `testdata/` 里放视频素材 |
+| `check-proofread.js` | 译前校对，跑前 5 集并核对问题清单；视频/字幕目录用 `PF_VIDEO` / `PF_SUB` 环境变量覆盖 |
 | `check-live.js` | 线上站点加载检查（JS 异常、请求失败、四页布局） |
 | `check-live-repair.js` | 在**线上站点**跑一次真实修复，验证 Pyodide 与 pysubs2 可用 |
 | `shot-compare.js` | 四个功能页的位置/宽度对齐检查并截图 |
