@@ -127,13 +127,8 @@ class CDP {
     );
 
     console.log("\n默认勾选:", await ev(`document.getElementById('pfPickCount').textContent`));
-    await ev(`document.getElementById('pfPickSafe').click()`);
-    console.log("只勾建议项:", await ev(`document.getElementById('pfPickCount').textContent`));
-    await ev(`document.getElementById('pfPickAll').click()`);
-    console.log("全部采纳:", await ev(`document.getElementById('pfPickCount').textContent`));
-    console.log("按钮文字:", await ev(`document.getElementById('pfApply').textContent`));
 
-    // 不落盘，先算一遍结果对不对
+    // 先用默认勾选算一遍结果对不对
     const applied = await ev(`(() => {
       const eps = __pf.state.episodes;
       let before = 0, after = 0, details = [];
@@ -160,6 +155,14 @@ class CDP {
       return JSON.stringify({ bad: bad.slice(0, 8), total: bad.length });
     })()`);
     console.log("时间轴自检:", sanity);
+
+    // 再演示两个批量按钮
+    await ev(`document.getElementById('pfPickSafe').click()`);
+    console.log("只勾建议项:", await ev(`document.getElementById('pfPickCount').textContent`));
+    await ev(`document.getElementById('pfPickAll').click()`);
+    console.log("全部采纳:", await ev(`document.getElementById('pfPickCount').textContent`));
+    console.log("按钮文字:", await ev(`document.getElementById('pfApply').textContent`));
+    await ev(`document.getElementById('pfPickSafe').click()`);
 
     // 把应用结果导出来，方便和人工修改稿逐条比对
     const srts = await ev(`JSON.stringify(__pf.state.episodes.map(ep => {

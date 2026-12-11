@@ -326,10 +326,15 @@ function checkEpisode(cues, probs, ep) {
         { newStart, newEnd }
       );
     } else if (!near) {
+      // 短句很可能是气声台词（VAD 对气声不敏感），默认不勾，留给人工确认；
+      // 长句/带标点的多半是歌词、背景字、片尾字，默认勾上删除
+      const plain = c.text.replace(/\s/g, "");
+      const shortNoPunct = plain.length <= 4 && ![...PUNCT].some((x) => c.text.includes(x));
       put(
         i, "静音字幕", p < 0.1 ? "danger" : "warn",
-        `人声概率 ${p.toFixed(2)}，前后 1.2 秒内也没人说话`,
-        "delete", p < 0.1, ""
+        `人声概率 ${p.toFixed(2)}，前后 1.2 秒内也没人说话` +
+          (shortNoPunct ? "；可能是气声台词，建议先确认" : ""),
+        "delete", p < 0.1 && !shortNoPunct, ""
       );
     }
   }
@@ -506,8 +511,18 @@ function buildCues(cues, pickedIssues) {
   out.sort((a, b) => a.start - b.start);
   for (let i = 0; i < out.length - 1; i++) {
     const limit = out[i + 1].start - GAP_MS * 1000;
-    if (out[i].end > limit) {
-      out[i].end = Math.max(out[i].start + 100000, limit);
+    if (out[i].end <= limit) continue;
+    const minEnd = out[i].start + 100000;
+    if (minEnd <= limit) {
+      // 收短上一条就能让开
+      out[i].end = limit;
+    } else {
+      // 上一条已经短到极限（原字幕本身就有重叠），只能把下一条往后推
+      out[i].end = minEnd;
+      out[i + 1].start = minEnd + GAP_MS * 1000;
+      if (out[i + 1].end < out[i + 1].start + 100000) {
+        out[i + 1].end = out[i + 1].start + 100000;
+      }
     }
   }
   return out;
