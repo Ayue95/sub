@@ -5,7 +5,7 @@ import {
 import { initLocalize } from "./pages/localize.js?v=20";
 import { initCompare } from "./pages/compare.js?v=10";
 import { initProject, initLanguageChoices } from "./pages/project.js?v=9";
-import { initPrecheck } from "./pages/precheck.js?v=9";
+import { initPrecheck } from "./pages/precheck.js?v=10";
 import { initProofread } from "./pages/proofread.js?v=12";
 import { initJianying } from "./pages/jianying.js?v=12";
 import { initGlossary } from "./pages/glossary.js?v=3";

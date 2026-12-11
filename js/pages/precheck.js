@@ -572,8 +572,8 @@ async function saveReport() {
   const blob = new Blob([html], { type: "text/html;charset=utf-8" });
   const button = el("preSaveReport");
 
-  // 浏览器不能直接写文件夹时退回浏览器下载，保证报告一定拿得到。
-  if (!canSaveToFolder()) {
+  // 没有选文件夹（逐个选的文件）或浏览器不能写文件夹时，直接下载——和旧版一致，不弹选文件夹。
+  if (!canSaveToFolder() || !sourceDirHandle) {
     downloadBlob(blob, "原剧体检报告.html");
     el("preNote").textContent = "已下载「原剧体检报告.html」到浏览器下载文件夹。";
     return;
