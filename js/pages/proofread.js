@@ -686,6 +686,24 @@ async function run() {
 
 /* ---------------- 生成校对后的字幕 ---------------- */
 
+/* 勾选的处理项 → 剪映时间线标记 */
+function buildMarks() {
+  const marks = [];
+  for (const ep of state.episodes) {
+    for (const it of ep.issues) {
+      if (!state.picked.has(it.key) || it.action === "manual") continue;
+      marks.push({
+        ep: ep.ep,
+        time: it.time,
+        type: it.type,
+        action: it.action,
+        label: `${ACTION_LABEL[it.action]}·${it.text.replace(/\s/g, "").slice(0, 8) || "空缺"}`,
+      });
+    }
+  }
+  return marks;
+}
+
 async function applyAll() {
   if (!state.picked.size) return;
   const btn = el("pfApply");
@@ -700,6 +718,11 @@ async function applyAll() {
       return { name: ep.fileName, text: buildSrt(out), changed: chosen.length };
     });
     const totalChanged = files.reduce((a, f) => a + f.changed, 0);
+
+    // 顺带记一份标记清单：剪映草稿功能会读它，在时间线上打标记
+    const marks = buildMarks();
+    const markText = JSON.stringify({ version: 1, marks }, null, 1);
+
     let saved = false;
 
     if (state.subDir && typeof state.subDir.getDirectoryHandle === "function") {
@@ -711,8 +734,15 @@ async function applyAll() {
           await w.write(new Blob([f.text], { type: "text/plain;charset=utf-8" }));
           await w.close();
         }
+        const mh = await dir.getFileHandle("校对标记.json", { create: true });
+        const mw = await mh.createWritable();
+        await mw.write(new Blob([markText], { type: "application/json;charset=utf-8" }));
+        await mw.close();
         saved = true;
-        setNote(`已保存 ${files.length} 集到字幕文件夹下的「校对后」，共应用 ${totalChanged} 处处理。`);
+        setNote(
+          `已保存 ${files.length} 集到字幕文件夹下的「校对后」，共应用 ${totalChanged} 处处理。` +
+            (marks.length ? `下次生成剪映草稿时会带上 ${marks.length} 个标记。` : "")
+        );
       } catch (err) {
         log(`写入文件夹失败（${err.message || err}），改为逐集下载`);
       }
@@ -922,5 +952,5 @@ export function initProofread() {
     updatePickCount();
   });
 
-  window.__pf = { checkEpisode, parseSrt, buildCues, buildSrt, state };
+  window.__pf = { checkEpisode, parseSrt, buildCues, buildSrt, buildMarks, state };
 }

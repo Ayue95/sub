@@ -14,6 +14,7 @@ const SUB_EXT = /\.srt$/i;
 const state = {
   videos: [], // { file, name, num, duration, width, height }
   subs: [], // { file, name, num, lang, cues }
+  marks: [], // 译前校对留下的标记：{ ep, time, type, action, label }
   draftDir: null, // 草稿生成在视频原文件夹内
   videoSourceDir: null,
   videoDirName: "", // 所选视频文件夹名，用来核对粘贴的路径
@@ -275,8 +276,11 @@ async function pickSubFolder() {
 
 async function loadSubDir(dir) {
   const files = [];
+  let markFile = null;
   for await (const entry of dir.values()) {
-    if (entry.kind === "file" && SUB_EXT.test(entry.name)) files.push(await entry.getFile());
+    if (entry.kind !== "file") continue;
+    if (SUB_EXT.test(entry.name)) files.push(await entry.getFile());
+    else if (entry.name === "校对标记.json") markFile = await entry.getFile();
   }
   files.sort((a, b) => (numOf(a.name) ?? 0) - (numOf(b.name) ?? 0));
   if (!files.length) {
@@ -298,9 +302,21 @@ async function loadSubDir(dir) {
   }
   state.subs = list;
 
+  // 译前校对如果生成了标记清单，一起读进来，稍后写进草稿时间线
+  state.marks = [];
+  if (markFile) {
+    try {
+      const data = JSON.parse(await markFile.text());
+      if (Array.isArray(data.marks)) state.marks = data.marks;
+    } catch {
+      /* 清单坏了就当作没有标记 */
+    }
+  }
+
   const langs = [...new Set(list.map((s) => s.lang).filter(Boolean))];
   const langText = langs.length ? `（${langs.join(" / ")}）` : "";
-  el("jySubInfo").textContent = `${dir.name} · ${list.length} 个字幕${langText}`;
+  const markText = state.marks.length ? ` · 带 ${state.marks.length} 个校对标记` : "";
+  el("jySubInfo").textContent = `${dir.name} · ${list.length} 个字幕${langText}${markText}`;
   el("jyClearSub").hidden = false;
   setNote("");
   refreshRun();
@@ -503,7 +519,7 @@ function uidUpper() {
   return `${seg(8)}-${seg(4)}-${seg(4)}-${seg(4)}-${seg(12)}`;
 }
 
-function buildDraft(pairs, basePath, draftName, note) {
+function buildDraft(pairs, basePath, draftName, note, marks = []) {
   const d = JSON.parse(JSON.stringify(SKELETON));
 
   const tlId = uidUpper();
@@ -514,6 +530,7 @@ function buildDraft(pairs, basePath, draftName, note) {
   const texts = [];
   const speeds = [];
   const videoSegs = [];
+  const markItems = [];
 
   // 字幕先按全局时间收集：各集首尾相接，字幕自然连成一条轨
   const allCues = [];
@@ -590,6 +607,20 @@ function buildDraft(pairs, basePath, draftName, note) {
       over: over.length ? over[over.length - 1] : null,
     });
 
+    // 译前校对留下的标记：换算成本集在整条时间线上的位置
+    const epNum = numOf(fileName);
+    for (const m of marks) {
+      if (epNum === null || numOf(m.ep) !== epNum) continue;
+      const at = cursor + (m.time || 0);
+      if (at < 0 || at > cursor + dur) continue;
+      markItems.push({
+        id: uid(),
+        color: "",
+        title: m.label || m.type || "校对标记",
+        time_range: { start: at, duration: 0 },
+      });
+    }
+
     cursor += dur;
   }
 
@@ -650,6 +681,11 @@ function buildDraft(pairs, basePath, draftName, note) {
   d.materials.videos = videos;
   d.materials.texts = texts;
   d.materials.speeds = speeds;
+
+  // 时间线标记：剪映会在时间尺上显示成小旗子，点一下跳到那个位置
+  if (markItems.length) {
+    d.materials.time_marks = { id: "", mark_items: markItems };
+  }
 
   d.tracks = [
     {
@@ -757,6 +793,7 @@ function buildDraft(pairs, basePath, draftName, note) {
     project: JSON.stringify(project),
     layout: JSON.stringify(layout),
     trackCount: count,
+    markCount: markItems.length,
     total: cursor,
   };
 }
@@ -812,7 +849,7 @@ async function run() {
 
   try {
     const note = [];
-    const draft = buildDraft(pairs, basePath, draftName, note);
+    const draft = buildDraft(pairs, basePath, draftName, note, state.marks);
 
     log(`配对成功 ${pairs.length} 集，开始生成…`);
     if (missingSub.length) {
@@ -833,6 +870,9 @@ async function run() {
     }
 
     log(`共 ${draft.trackCount} 条字幕轨，总时长 ${fmtDur(draft.total / 1e6)}`);
+    if (state.marks.length) {
+      log(`✔ 已写入 ${draft.markCount} 个校对标记，打开草稿后在时间尺上能看到`, "line-ok");
+    }
 
     const draftDir = await state.draftDir.getDirectoryHandle(draftName, { create: true });
     await writeFile(draftDir, "draft_content.json", draft.content);
