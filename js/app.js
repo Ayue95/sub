@@ -2,14 +2,14 @@ import {
   PyBridge,
   fileToBase64,
 } from "./pyodide-bridge.js";
-import { initLocalize } from "./pages/localize.js?v=19";
-import { initCompare } from "./pages/compare.js?v=9";
-import { initProject, initLanguageChoices } from "./pages/project.js?v=8";
-import { initPrecheck } from "./pages/precheck.js?v=8";
-import { initProofread } from "./pages/proofread.js?v=11";
-import { initJianying } from "./pages/jianying.js?v=11";
-import { initGlossary } from "./pages/glossary.js?v=2";
-import { createSaveControls, collectSrtFromDir, writeFilesInto } from "./save.js?v=5";
+import { initLocalize } from "./pages/localize.js?v=20";
+import { initCompare } from "./pages/compare.js?v=10";
+import { initProject, initLanguageChoices } from "./pages/project.js?v=9";
+import { initPrecheck } from "./pages/precheck.js?v=9";
+import { initProofread } from "./pages/proofread.js?v=12";
+import { initJianying } from "./pages/jianying.js?v=12";
+import { initGlossary } from "./pages/glossary.js?v=3";
+import { createSaveControls, collectSrtFromDir, writeFilesInto } from "./save.js?v=6";
 
 // 显示名可以精简，传给原算法的语言名称保持不变。
 const REPAIR_LANG_VALUES = { "中文": "简体中文", "西语": "西班牙语" };

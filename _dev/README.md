@@ -22,6 +22,7 @@
 | `check-precheck.js` | 原剧体检，需要 `testdata/` 里放视频素材 |
 | `check-proofread.js` | 译前校对，跑前 3 集：打印问题清单与处理方式、勾选计数、应用后的字幕条数和时间轴自检，并把结果导出成 `applied.json`。集数用 `PF_EPS` 覆盖（如 `PF_EPS=99` 跑全季），视频/字幕目录用 `PF_VIDEO` / `PF_SUB` 覆盖 |
 | `check-pages.js` | 遍历全部功能页，报每页标题、实际宽度和 JS 异常；参数可传线上地址 |
+| `check-save-fix.js` | 检查保存退路与剪映草稿位置：保存模块是否同时给出「存文件夹 / 下载 zip」两个按钮、打包组件是否加载、剪映「草稿位置」按钮是否可点、立项页目录卡是否正常 |
 | `check-live.js` | 线上站点加载检查（JS 异常、请求失败、四页布局） |
 | `check-live-repair.js` | 在**线上站点**跑一次真实修复，验证 Pyodide 与 pysubs2 可用 |
 | `shot-compare.js` | 四个功能页的位置/宽度对齐检查并截图 |

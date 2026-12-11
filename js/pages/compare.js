@@ -1,5 +1,5 @@
-import { fileToBase64, base64ToBlob } from "../pyodide-bridge.js";
-import { collectSrtFromDir, saveBlobToOriginalFolder } from "../save.js?v=5";
+import { fileToBase64, base64ToBlob, downloadBlob } from "../pyodide-bridge.js";
+import { collectSrtFromDir, saveBlobToOriginalFolder, canSaveToFolder } from "../save.js?v=6";
 
 const el = (id) => document.getElementById(id);
 const isSrt = (name) => /\.srt$/i.test(name || "");
@@ -169,39 +169,50 @@ export function initCompare(bridge) {
     actions.innerHTML = "";
 
     if (res.excel_b64) {
-      const btn = document.createElement("button");
-      btn.className = "btn primary";
-      btn.textContent = "保存 Excel 报告到原文件夹";
-      btn.addEventListener("click", async () => {
-        const oldText = btn.textContent;
-        btn.disabled = true;
-        btn.classList.remove("is-err");
-        btn.textContent = "正在保存…";
-        try {
-          const blob = base64ToBlob(res.excel_b64, XLSX_MIME);
-          const saved = await saveBlobToOriginalFolder(
-            res.excel_name || "字幕对比报告.xlsx",
-            blob,
-            state.aDir,
-            "sub-compare-report",
-          );
-          btn.textContent = "已保存到「" + saved.path + "」";
+      const fileName = res.excel_name || "字幕对比报告.xlsx";
+      const reportBlob = () => base64ToBlob(res.excel_b64, XLSX_MIME);
+
+      if (canSaveToFolder()) {
+        const btn = document.createElement("button");
+        btn.className = "btn primary";
+        btn.textContent = "保存 Excel 报告到原文件夹";
+        btn.addEventListener("click", async () => {
+          const oldText = btn.textContent;
+          btn.disabled = true;
           btn.classList.remove("is-err");
-        } catch (error) {
-          if (error && error.name === "AbortError") {
-            btn.textContent = oldText;
-          } else {
-            btn.textContent = "保存失败：" + String((error && error.message) || error);
-            btn.classList.add("is-err");
+          btn.textContent = "正在保存…";
+          try {
+            const saved = await saveBlobToOriginalFolder(
+              fileName,
+              reportBlob(),
+              state.aDir,
+              "sub-compare-report",
+            );
+            btn.textContent = "已保存到「" + saved.path + "」";
+            btn.classList.remove("is-err");
+          } catch (error) {
+            if (error && error.name === "AbortError") {
+              btn.textContent = oldText;
+            } else {
+              btn.textContent = "保存失败：" + String((error && error.message) || error);
+              btn.classList.add("is-err");
+            }
+          } finally {
+            btn.disabled = false;
+            if (!btn.classList.contains("is-err") && btn.textContent === "正在保存…") {
+              btn.textContent = oldText;
+            }
           }
-        } finally {
-          btn.disabled = false;
-          if (!btn.classList.contains("is-err") && btn.textContent === "正在保存…") {
-            btn.textContent = oldText;
-          }
-        }
-      });
-      actions.appendChild(btn);
+        });
+        actions.appendChild(btn);
+      }
+
+      // 退路：直接下载到浏览器下载文件夹，任何浏览器都能用。
+      const dl = document.createElement("button");
+      dl.className = canSaveToFolder() ? "btn text" : "btn primary";
+      dl.textContent = "下载 Excel 报告";
+      dl.addEventListener("click", () => downloadBlob(reportBlob(), fileName));
+      actions.appendChild(dl);
     } else {
       const note = document.createElement("span");
       note.className = "muted";

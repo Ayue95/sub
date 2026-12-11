@@ -1,4 +1,5 @@
-import { collectSrtFromDir, saveBlobToOriginalFolder } from "../save.js?v=5";
+import { collectSrtFromDir, saveBlobToOriginalFolder, canSaveToFolder } from "../save.js?v=6";
+import { downloadBlob } from "../pyodide-bridge.js";
 
 const el = (id) => document.getElementById(id);
 
@@ -364,28 +365,42 @@ export function initGlossary() {
   el("glossaryDownload").addEventListener("click", async () => {
     const button = el("glossaryDownload");
     const oldText = button.textContent;
+    const note = el("glossarySaveNote");
+    const csv = candidatesCsv(visibleCandidates());
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+
+    // 浏览器不能直接写文件夹时改为下载，保证 CSV 一定拿得到。
+    if (!canSaveToFolder()) {
+      downloadBlob(blob, "Glossary_候选术语.csv");
+      note.textContent = "已下载「Glossary_候选术语.csv」到浏览器下载文件夹。";
+      note.classList.remove("is-err");
+      note.classList.add("is-ok");
+      return;
+    }
+
     button.disabled = true;
     button.textContent = "正在保存…";
     try {
-      const csv = candidatesCsv(visibleCandidates());
-      const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
       const saved = await saveBlobToOriginalFolder(
         "Glossary_候选术语.csv",
         blob,
         sourceDirHandle,
         "sub-glossary-output",
       );
-      const note = el("glossarySaveNote");
       note.textContent = `已保存到「${saved.path}」。`;
       note.classList.remove("is-err");
       note.classList.add("is-ok");
     } catch (error) {
-      const note = el("glossarySaveNote");
-      note.textContent = error && error.name === "AbortError"
-        ? "已取消选择保存文件夹。"
-        : `保存失败：${String(error?.message || error)}`;
-      note.classList.remove("is-ok");
-      note.classList.add("is-err");
+      if (error && error.name === "AbortError") {
+        note.textContent = "已取消选择保存文件夹。";
+        note.classList.remove("is-ok");
+        note.classList.add("is-err");
+      } else {
+        downloadBlob(blob, "Glossary_候选术语.csv");
+        note.textContent = `写入文件夹失败（${String(error?.message || error)}），已改为下载到浏览器下载文件夹。`;
+        note.classList.remove("is-ok");
+        note.classList.add("is-err");
+      }
     } finally {
       button.textContent = oldText;
       renderRows();

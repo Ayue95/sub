@@ -1,4 +1,5 @@
-import { collectFilesFromDir, saveBlobToOriginalFolder } from "../save.js?v=5";
+import { collectFilesFromDir, saveBlobToOriginalFolder, canSaveToFolder } from "../save.js?v=6";
+import { downloadBlob } from "../pyodide-bridge.js";
 
 const el = (id) => document.getElementById(id);
 
@@ -570,6 +571,14 @@ async function saveReport() {
   const html = buildReportHtml(result);
   const blob = new Blob([html], { type: "text/html;charset=utf-8" });
   const button = el("preSaveReport");
+
+  // 浏览器不能直接写文件夹时退回浏览器下载，保证报告一定拿得到。
+  if (!canSaveToFolder()) {
+    downloadBlob(blob, "原剧体检报告.html");
+    el("preNote").textContent = "已下载「原剧体检报告.html」到浏览器下载文件夹。";
+    return;
+  }
+
   button.disabled = true;
   const oldText = button.textContent;
   button.textContent = "正在保存…";
@@ -582,9 +591,14 @@ async function saveReport() {
     );
     el("preNote").textContent = "已保存到「" + saved.path + "」。";
   } catch (error) {
-    el("preNote").textContent = error && error.name === "AbortError"
-      ? "已取消，未生成报告。"
-      : "保存失败：" + String((error && error.message) || error);
+    if (error && error.name === "AbortError") {
+      el("preNote").textContent = "已取消，未生成报告。";
+    } else {
+      // 写入失败也不能让报告丢掉，直接下载一份。
+      downloadBlob(blob, "原剧体检报告.html");
+      el("preNote").textContent =
+        "写入文件夹失败（" + String((error && error.message) || error) + "），已改为下载到浏览器下载文件夹。";
+    }
   } finally {
     button.disabled = false;
     button.textContent = oldText;

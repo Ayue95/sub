@@ -1,6 +1,7 @@
 /* 译前校对：听声音对齐字幕，逐条给出处理方式，勾选后一键生成校对后的字幕 */
 
-import { saveBlobToOriginalFolder } from "../save.js?v=5";
+import { saveBlobToOriginalFolder, canSaveToFolder } from "../save.js?v=6";
+import { downloadBlob } from "../pyodide-bridge.js";
 
 const el = (id) => document.getElementById(id);
 
@@ -809,6 +810,12 @@ async function exportList() {
   const csv = [head, ...rows].map((r) => r.map((c) => `"${c}"`).join(",")).join("\r\n");
   const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
   const btn = el("pfSave");
+  // 浏览器不能直接写文件夹时改为下载，保证清单一定拿得到。
+  if (!canSaveToFolder()) {
+    downloadBlob(blob, "译前校对问题清单.csv");
+    setNote("已下载「译前校对问题清单.csv」到浏览器下载文件夹。");
+    return;
+  }
   btn.disabled = true;
   try {
     const saved = await saveBlobToOriginalFolder(
@@ -819,7 +826,12 @@ async function exportList() {
     );
     setNote("已保存到「" + saved.path + "」。");
   } catch (err) {
-    setNote(err && err.name === "AbortError" ? "已取消。" : "保存失败：" + (err.message || err), "is-bad");
+    if (err && err.name === "AbortError") {
+      setNote("已取消。");
+    } else {
+      downloadBlob(blob, "译前校对问题清单.csv");
+      setNote("写入文件夹失败（" + (err.message || err) + "），已改为下载到浏览器下载文件夹。", "is-bad");
+    }
   } finally {
     btn.disabled = false;
   }

@@ -79,3 +79,15 @@ export function base64ToBlob(b64, mime = "text/plain;charset=utf-8") {
   return new Blob([bytes], { type: mime });
 }
 
+// 浏览器不支持直接写文件夹时的退路：走浏览器的下载目录。
+export function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+

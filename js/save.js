@@ -1,4 +1,6 @@
-// 统一将产物写入输入文件所在目录；不使用浏览器下载目录作为回退。
+// 结果保存：优先直接写进本地文件夹，浏览器不支持时退回下载（ZIP / 逐个文件）
+import { base64ToBlob, downloadBlob } from "./pyodide-bridge.js";
+
 export const canSaveToFolder = () => typeof window.showDirectoryPicker === "function";
 
 function b64ToBytes(b64) {
@@ -89,45 +91,87 @@ export async function saveBlobToOriginalFolder(fileName, blob, sourceDir = null,
   return { name: outputName, path: dir.name + " / " + outputName };
 }
 
-// 选文件或拖入文件时无法获知原路径；保存时请选这批输入文件所在的原文件夹。
+// 退路：打包成 zip 走浏览器下载目录；没有打包组件时逐个下载。
+export async function saveAsZip(folderName, files) {
+  if (!window.JSZip) {
+    files.forEach((f, i) => {
+      setTimeout(() => {
+        downloadBlob(base64ToBlob(f.b64, "text/plain;charset=utf-8"), f.name);
+      }, i * 300);
+    });
+    return { count: files.length, path: "浏览器下载目录" };
+  }
+  const zip = new window.JSZip();
+  const dir = zip.folder(folderName);
+  files.forEach((f) => dir.file(f.name, base64ToBlob(f.b64, "text/plain;charset=utf-8")));
+  const blob = await zip.generateAsync({ type: "blob" });
+  downloadBlob(blob, folderName + ".zip");
+  return { count: files.length, path: "浏览器下载目录 / " + folderName + ".zip" };
+}
+
+// 生成「保存到文件夹 / 下载 ZIP」两个按钮 + 一行提示，交给页面自行摆放。
+// sourceDir 为空表示这批文件是逐个选的，保存时需要先指定原文件夹。
 export function createSaveControls(folderName, files, sourceDir = null) {
   const wrap = document.createElement("div");
   wrap.className = "save-controls";
 
   const hint = document.createElement("span");
   hint.className = "muted save-hint";
-  hint.textContent = sourceDir
-    ? "将重新写入原文件夹「" + sourceDir.name + "」中的「" + folderName + "」文件夹。"
-    : "请选择这批输入文件所在的原文件夹，结果会保存在里面的「" + folderName + "」文件夹。";
 
-  const save = document.createElement("button");
-  save.className = "btn primary";
-  save.textContent = sourceDir
-    ? "重试保存到「" + folderName + "」文件夹"
-    : "选择原文件夹并保存到「" + folderName + "」";
-  save.disabled = !canSaveToFolder();
-  if (!canSaveToFolder()) hint.textContent = "请用 Chrome 或 Edge 直接写入原文件夹；此浏览器不会将文件下载到别处。";
-  save.addEventListener("click", async () => {
-    save.disabled = true;
-    const old = save.textContent;
-    save.textContent = "保存中…";
+  const nodes = [];
+
+  if (canSaveToFolder()) {
+    const save = document.createElement("button");
+    save.className = "btn primary";
+    save.textContent = sourceDir
+      ? "重新保存到「" + folderName + "」文件夹"
+      : "保存到「" + folderName + "」文件夹";
+    save.addEventListener("click", async () => {
+      save.disabled = true;
+      const old = save.textContent;
+      save.textContent = "保存中…";
+      try {
+        const result = await saveToFolder(folderName, files, sourceDir);
+        hint.textContent = "已保存 " + result.count + " 个文件 → " + result.path;
+        hint.classList.remove("is-err");
+        hint.classList.add("is-ok");
+      } catch (error) {
+        hint.textContent = error && error.name === "AbortError"
+          ? "已取消，未生成文件。"
+          : "保存失败：" + String((error && error.message) || error);
+        hint.classList.remove("is-ok");
+        hint.classList.add("is-err");
+      } finally {
+        save.disabled = false;
+        save.textContent = old;
+      }
+    });
+    nodes.push(save);
+  }
+
+  const zip = document.createElement("button");
+  zip.className = canSaveToFolder() ? "btn text" : "btn primary";
+  zip.textContent = "下载 " + folderName + ".zip";
+  zip.addEventListener("click", async () => {
+    zip.disabled = true;
+    const old = zip.textContent;
+    zip.textContent = "打包中…";
     try {
-      const result = await saveToFolder(folderName, files, sourceDir);
-      hint.textContent = "已保存 " + result.count + " 个文件 → " + result.path;
+      const result = await saveAsZip(folderName, files);
+      hint.textContent = "已下载 " + result.count + " 个文件 → " + result.path;
       hint.classList.remove("is-err");
       hint.classList.add("is-ok");
     } catch (error) {
-      hint.textContent = error && error.name === "AbortError"
-        ? "已取消，未生成文件。"
-        : "保存失败：" + String((error && error.message) || error);
+      hint.textContent = "下载失败：" + String((error && error.message) || error);
       hint.classList.remove("is-ok");
       hint.classList.add("is-err");
     } finally {
-      save.disabled = !canSaveToFolder();
-      save.textContent = old;
+      zip.disabled = false;
+      zip.textContent = old;
     }
   });
+  nodes.push(zip);
 
-  wrap.append(save, hint);
+  wrap.append(...nodes, hint);
   return wrap;
 }

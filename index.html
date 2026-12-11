@@ -341,8 +341,8 @@
         <div class="card jy-block">
           <div class="jy-line">
             <span class="jy-label">草稿位置</span>
-            <button class="btn ghost" id="jyPickDraftDir">选择视频原文件夹</button>
-            <span class="jy-dir" id="jyDraftDirInfo">选择视频文件夹时会自动使用该目录；单独选视频时，请在此选择视频原文件夹。</span>
+            <button class="btn ghost" id="jyPickDraftDir">选择剪映草稿目录</button>
+            <span class="jy-dir" id="jyDraftDirInfo">查看方法：打开剪映 → 右上角全局设置 → 草稿位置</span>
           </div>
           <div class="jy-line">
             <span class="jy-label">草稿命名</span>
@@ -514,6 +514,7 @@
 <input type="file" id="glossaryFilePicker" accept=".srt" multiple hidden />
 <input type="file" id="glossaryFolderPicker" webkitdirectory directory multiple hidden />
 
-<script type="module" src="js/app.js?v=45"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script type="module" src="js/app.js?v=46"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 import { fileToBase64 } from "../pyodide-bridge.js";
-import { createSaveControls, collectSrtFromDir, writeFilesInto } from "../save.js?v=5";
+import { createSaveControls, collectSrtFromDir, writeFilesInto } from "../save.js?v=6";
 
 const el = (id) => document.getElementById(id);
 
