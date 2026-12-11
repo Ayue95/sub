@@ -1609,3 +1609,12 @@ input::placeholder {
 }
 
 #pfApply:disabled { opacity: .5; cursor: default; }
+
+.pf-table th.pf-no,
+.pf-table td.pf-no {
+  width: 34px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  padding-right: 4px;
+}

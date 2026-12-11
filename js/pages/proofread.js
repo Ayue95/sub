@@ -566,6 +566,7 @@ function render() {
           (it.preview ? `<span class="pf-act-note">${escapeHtml(it.preview)}</span>` : "");
       return `<tr class="${rowCls}" data-key="${it.key}">
         <td class="pf-check"><input type="checkbox" data-key="${it.key}" ${on ? "checked" : ""} ${manual ? "disabled" : ""} /></td>
+        <td class="pf-no">${it.no || ""}</td>
         <td>${it.ep}</td>
         <td class="pf-time">${fmtMs(it.time / 1000)}</td>
         <td><span class="pf-tag pf-${it.level}">${it.type}</span></td>
@@ -678,6 +679,10 @@ async function run() {
   }
 
   state.picked = new Set(state.issues.filter((it) => it.auto).map((it) => it.key));
+  // 固定编号：表格里显示、剪映标记轨上也用同一个号
+  state.issues.forEach((it, i) => {
+    it.no = i + 1;
+  });
   render();
   setNote("");
   el("pfRun").disabled = false;
@@ -686,22 +691,39 @@ async function run() {
 
 /* ---------------- 生成校对后的字幕 ---------------- */
 
-/* 勾选的处理项 → 剪映时间线标记 */
+/* 勾选的处理项 → 剪映标记轨上的文字 */
 function buildMarks() {
-  const marks = [];
+  const raw = [];
   for (const ep of state.episodes) {
     for (const it of ep.issues) {
       if (!state.picked.has(it.key) || it.action === "manual") continue;
-      marks.push({
-        ep: ep.ep,
-        time: it.time,
-        type: it.type,
-        action: it.action,
-        label: `${ACTION_LABEL[it.action]}·${it.text.replace(/\s/g, "").slice(0, 8) || "空缺"}`,
-      });
+      raw.push({ no: it.no, ep: ep.ep, time: it.time, type: it.type, action: it.action, text: it.text });
     }
   }
-  return marks;
+
+  // 同一集、同一动作、间隔不到 1 秒的合成一条（片尾「未完待续」被切成的碎片）
+  const merged = [];
+  for (const m of raw) {
+    const last = merged[merged.length - 1];
+    if (last && last.ep === m.ep && last.action === m.action && m.time - last.time < 1000000) {
+      last.noEnd = m.no;
+      last.count += 1;
+      continue;
+    }
+    merged.push({ ...m, noEnd: m.no, count: 1 });
+  }
+
+  return merged.map((m) => ({
+    no: m.no,
+    noEnd: m.noEnd,
+    ep: m.ep,
+    time: m.time,
+    type: m.type,
+    action: m.action,
+    label:
+      `${m.no}${m.noEnd > m.no ? "-" + m.noEnd : ""} ${ACTION_LABEL[m.action]}·` +
+      `${m.text.replace(/\s/g, "").slice(0, 4) || "空缺"}${m.count > 1 ? "×" + m.count : ""}`,
+  }));
 }
 
 async function applyAll() {

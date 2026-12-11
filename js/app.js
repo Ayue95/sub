@@ -6,8 +6,8 @@ import { initLocalize } from "./pages/localize.js?v=19";
 import { initCompare } from "./pages/compare.js?v=9";
 import { initProject, initLanguageChoices } from "./pages/project.js?v=8";
 import { initPrecheck } from "./pages/precheck.js?v=8";
-import { initProofread } from "./pages/proofread.js?v=10";
-import { initJianying } from "./pages/jianying.js?v=10";
+import { initProofread } from "./pages/proofread.js?v=11";
+import { initJianying } from "./pages/jianying.js?v=11";
 import { initGlossary } from "./pages/glossary.js?v=2";
 import { createSaveControls, collectSrtFromDir, writeFilesInto } from "./save.js?v=5";
 

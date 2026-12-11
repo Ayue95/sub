@@ -530,7 +530,8 @@ function buildDraft(pairs, basePath, draftName, note, marks = []) {
   const texts = [];
   const speeds = [];
   const videoSegs = [];
-  const markItems = [];
+  const markTexts = [];
+  const markSegs = [];
 
   // 字幕先按全局时间收集：各集首尾相接，字幕自然连成一条轨
   const allCues = [];
@@ -607,17 +608,57 @@ function buildDraft(pairs, basePath, draftName, note, marks = []) {
       over: over.length ? over[over.length - 1] : null,
     });
 
-    // 译前校对留下的标记：换算成本集在整条时间线上的位置
+    // 译前校对留下的标记：换算成本集在整条时间线上的位置，做成一条独立字幕轨
     const epNum = numOf(fileName);
     for (const m of marks) {
       if (epNum === null || numOf(m.ep) !== epNum) continue;
       const at = cursor + (m.time || 0);
-      if (at < 0 || at > cursor + dur) continue;
-      markItems.push({
+      if (at < 0 || at >= cursor + dur) continue;
+      const label = m.label || m.type || "校对标记";
+      const mid = uid();
+      markTexts.push({
+        id: mid,
+        content: JSON.stringify({
+          styles: [
+            {
+              fill: {
+                alpha: 1.0,
+                content: { render_type: "solid", solid: { alpha: 1.0, color: [1.0, 0.85, 0.2] } },
+              },
+              range: [0, label.length],
+              size: 6.0,
+              bold: true,
+              italic: false,
+              underline: false,
+              strokes: [],
+            },
+          ],
+          text: label,
+        }),
+        typesetting: 0,
+        alignment: 1,
+        letter_spacing: 0.0,
+        line_spacing: 0.02,
+        line_feed: 1,
+        line_max_width: 0.92,
+        force_apply_line_max_width: false,
+        check_flag: 7,
+        type: "subtitle",
+        global_alpha: 1.0,
+      });
+      markSegs.push({
+        ...SEG_BASE,
         id: uid(),
-        color: "",
-        title: m.label || m.type || "校对标记",
-        time_range: { start: at, duration: 0 },
+        material_id: mid,
+        target_timerange: { start: at, duration: 1200000 },
+        source_timerange: null,
+        speed: 1.0,
+        volume: 1.0,
+        extra_material_refs: [],
+        is_tone_modify: false,
+        clip: { ...CLIP_SUB, transform: { x: 0.0, y: 0.72 } },
+        hdr_settings: { ...HDR },
+        uniform_scale: true,
       });
     }
 
@@ -679,13 +720,8 @@ function buildDraft(pairs, basePath, draftName, note, marks = []) {
   });
 
   d.materials.videos = videos;
-  d.materials.texts = texts;
+  d.materials.texts = texts.concat(markTexts);
   d.materials.speeds = speeds;
-
-  // 时间线标记：剪映会在时间尺上显示成小旗子，点一下跳到那个位置
-  if (markItems.length) {
-    d.materials.time_marks = { id: "", mark_items: markItems };
-  }
 
   d.tracks = [
     {
@@ -707,6 +743,40 @@ function buildDraft(pairs, basePath, draftName, note, marks = []) {
       type: "text",
     })),
   ];
+
+  // 校对标记单独一条轨，放在最上层；同一时间有两条就再往上加一条
+  if (markSegs.length) {
+    const markTracks = [];
+    for (const seg of markSegs) {
+      const s0 = seg.target_timerange.start;
+      const s1 = s0 + seg.target_timerange.duration;
+      let placed = false;
+      for (const tr of markTracks) {
+        const clash = tr.some((o) => {
+          const o0 = o.target_timerange.start;
+          const o1 = o0 + o.target_timerange.duration;
+          return s0 < o1 && s1 > o0;
+        });
+        if (!clash) {
+          tr.push(seg);
+          placed = true;
+          break;
+        }
+      }
+      if (!placed) markTracks.push([seg]);
+    }
+    for (const segs of markTracks) {
+      d.tracks.push({
+        attribute: 0,
+        flag: 0,
+        id: uid(),
+        is_default_name: false,
+        name: "校对标记",
+        segments: segs,
+        type: "text",
+      });
+    }
+  }
 
   d.id = tlId;
   d.name = draftName;
@@ -793,7 +863,7 @@ function buildDraft(pairs, basePath, draftName, note, marks = []) {
     project: JSON.stringify(project),
     layout: JSON.stringify(layout),
     trackCount: count,
-    markCount: markItems.length,
+    markCount: markSegs.length,
     total: cursor,
   };
 }
@@ -871,7 +941,7 @@ async function run() {
 
     log(`共 ${draft.trackCount} 条字幕轨，总时长 ${fmtDur(draft.total / 1e6)}`);
     if (state.marks.length) {
-      log(`✔ 已写入 ${draft.markCount} 个校对标记，打开草稿后在时间尺上能看到`, "line-ok");
+      log(`✔ 已写入 ${draft.markCount} 个校对标记（一条「校对标记」轨，在画面顶部）`, "line-ok");
     }
 
     const draftDir = await state.draftDir.getDirectoryHandle(draftName, { create: true });
