@@ -8,7 +8,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=1" />
 <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png?v=1" />
 <link rel="apple-touch-icon" href="assets/apple-180.png?v=1" />
-<link rel="stylesheet" href="css/style.css?v=64" />
+<link rel="stylesheet" href="css/style.css?v=66" />
 </head>
 <body class="is-cover">
 
@@ -170,7 +170,7 @@
       <section class="page" id="page-proofread">
         <div class="page-head">
           <h2>译前校对</h2>
-          <p>选择视频与字幕 → 听声音找出没人在说话的字幕、可疑碎片与时间轴错位</p>
+          <p>选择视频与字幕 → 听声音找出问题并给出处理方式，勾选后一键生成校对后的字幕</p>
         </div>
         <div class="page-body">
         <div class="card jy-block">
@@ -207,10 +207,24 @@
 
           <div class="card">
             <div class="card-label">问题清单<span class="pre-res-note" id="pfCountNote"></span></div>
+            <div class="pf-bar">
+              <button class="btn ghost" id="pfPickAll">全部采纳</button>
+              <button class="btn ghost" id="pfPickSafe">只勾建议项</button>
+              <button class="btn ghost" id="pfPickNone">全部取消</button>
+              <span class="pf-bar-note" id="pfPickCount"></span>
+            </div>
             <div class="pre-table-wrap">
-              <table class="pre-table">
+              <table class="pre-table pf-table">
                 <thead>
-                  <tr><th>集</th><th>时间</th><th>类型</th><th>字幕</th><th>依据</th></tr>
+                  <tr>
+                    <th class="pf-check"></th>
+                    <th>集</th>
+                    <th>时间</th>
+                    <th>问题</th>
+                    <th>原文</th>
+                    <th>处理方式</th>
+                    <th>依据</th>
+                  </tr>
                 </thead>
                 <tbody id="pfRows"></tbody>
               </table>
@@ -220,6 +234,7 @@
           <div class="replace-bar">
             <span class="muted" id="pfStats"></span>
             <button class="btn ghost" id="pfSave">导出问题清单</button>
+            <button class="btn primary" id="pfApply" disabled>生成校对后字幕</button>
           </div>
         </div>
         </div>
@@ -498,6 +513,6 @@
 <input type="file" id="glossaryFilePicker" accept=".srt" multiple hidden />
 <input type="file" id="glossaryFolderPicker" webkitdirectory directory multiple hidden />
 
-<script type="module" src="js/app.js?v=35"></script>
+<script type="module" src="js/app.js?v=39"></script>
 </body>
 </html>

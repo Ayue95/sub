@@ -1,4 +1,4 @@
-/* 译前校对：听声音对齐字幕，标出「没人在说话却有字幕」与可疑碎片 */
+/* 译前校对：听声音对齐字幕，逐条给出处理方式，勾选后一键生成校对后的字幕 */
 
 import { saveBlobToOriginalFolder } from "../save.js?v=5";
 
@@ -16,14 +16,31 @@ const VIDEO_EXT = /\.(mp4|mov|m4v|mkv|avi)$/i;
 const PUNCT = "，。！？、；：“”‘’…—,.!?;:\"'()（）《》";
 const TAIL_CHARS = "未完待续";
 
+const MIN_DUR_MS = 800;   // 一条字幕最短显示时长
+const MAX_CHARS = 18;     // 单条超过这个字数就建议断句
+const SPLIT_AT = 14;      // 拆分时每段的目标字数
+const GAP_MS = 40;        // 相邻字幕之间留的最小空隙
+const VOICE_THR = 0.3;    // 低于这个概率认为「这里基本没人在说话」
+
+const ACTION_LABEL = {
+  delete: "删除",
+  align: "挪到有人说话处",
+  extend: "延长到 0.8 秒",
+  trim: "结尾提前避让",
+  split: "拆成两条",
+  dedupe: "去掉重复",
+  manual: "需你补写",
+};
+
 const state = {
   videos: [],
   subs: [],
   videoDir: null,
   subDir: null,
-  pairs: [],
+  episodes: [],   // { ep, fileName, cues, issues }
   issues: [],
   stats: null,
+  picked: new Set(),
 };
 
 let session = null;
@@ -41,6 +58,15 @@ function fmtMs(ms) {
   return `${pad2(m)}:${pad2(s)}.${String(ms3).padStart(3, "0")}`;
 }
 
+function fmtSrtTime(us) {
+  const t = Math.max(0, Math.round(us / 1000));
+  const h = Math.floor(t / 3600000);
+  const m = Math.floor((t % 3600000) / 60000);
+  const s = Math.floor((t % 60000) / 1000);
+  const ms = t % 1000;
+  return `${pad2(h)}:${pad2(m)}:${pad2(s)},${String(ms).padStart(3, "0")}`;
+}
+
 function numOf(name) {
   const m = name.match(/(\d+)/);
   return m ? parseInt(m[1], 10) : null;
@@ -48,7 +74,8 @@ function numOf(name) {
 
 function log(msg) {
   const box = el("pfLog");
-  box.closest(".log-card").hidden = false;
+  const card = box.closest(".log-card");
+  if (card) card.hidden = false;
   const line = document.createElement("div");
   line.textContent = msg;
   box.appendChild(line);
@@ -56,14 +83,20 @@ function log(msg) {
 }
 
 function clearLog() {
-  el("pfLog").innerHTML = "";
-  el("pfLog").closest(".log-card").hidden = true;
+  const box = el("pfLog");
+  box.innerHTML = "";
+  const card = box.closest(".log-card");
+  if (card) card.hidden = true;
 }
 
 function setNote(text, cls) {
   const note = el("pfNote");
   note.textContent = text || "";
   note.className = "run-note" + (cls ? " " + cls : "");
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 }
 
 /* ---------------- SRT ---------------- */
@@ -88,6 +121,13 @@ function parseSrt(text) {
     out.push({ start, end: Math.max(end, start + 100000), text: body });
   }
   return out;
+}
+
+function buildSrt(cues) {
+  const body = cues
+    .map((c, i) => `${i + 1}\n${fmtSrtTime(c.start)} --> ${fmtSrtTime(c.end)}\n${c.text}`)
+    .join("\n\n");
+  return body + "\n";
 }
 
 /* ---------------- 音频 ---------------- */
@@ -170,27 +210,128 @@ function probIn(probs, aUs, bUs) {
   return sum / (j - i);
 }
 
+/* 把概率序列切成一段段「有人说话」的区间（毫秒） */
+function voicedSegments(probs, thr = 0.5, minMs = 200) {
+  const segs = [];
+  let start = -1;
+  for (let k = 0; k <= probs.length; k++) {
+    const on = k < probs.length && probs[k] > thr;
+    if (on && start < 0) start = k;
+    else if (!on && start >= 0) {
+      const s = start * STEP;
+      const e = k * STEP;
+      if (e - s >= minMs) {
+        const last = segs[segs.length - 1];
+        if (last && s - last.end < 200) last.end = e;
+        else segs.push({ start: s, end: e });
+      }
+      start = -1;
+    }
+  }
+  return segs;
+}
+
+/* 找离这段字幕最近的一段人声；gap=0 表示人声就落在这条字幕范围内 */
+function nearestVoice(segs, aMs, bMs, maxGapMs = 1200) {
+  let best = null;
+  for (const s of segs) {
+    let gap;
+    if (s.end <= aMs) gap = aMs - s.end;
+    else if (s.start >= bMs) gap = s.start - bMs;
+    else gap = 0;
+    if (gap > maxGapMs) continue;
+    if (!best || gap < best.gap) best = { seg: s, gap };
+  }
+  return best;
+}
+
+/* 按标点把长句拆成两段；找不到合适标点就按字数对半分 */
+function splitText(text, target = SPLIT_AT) {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean.length <= target) return [clean];
+  const marks = [...PUNCT];
+  const mid = clean.length / 2;
+  let best = -1;
+  let bestD = Infinity;
+  for (let i = 0; i < clean.length; i++) {
+    if (marks.includes(clean[i])) {
+      const d = Math.abs(i - mid);
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    }
+  }
+  if (best >= 0 && bestD <= clean.length * 0.4 && best < clean.length - 1) {
+    const a = clean.slice(0, best + 1).trim();
+    const b = clean.slice(best + 1).trim();
+    if (a && b) return [a, b];
+  }
+  const half = Math.ceil(clean.length / 2);
+  return [clean.slice(0, half).trim(), clean.slice(half).trim()].filter(Boolean);
+}
+
 /* ---------------- 检查 ---------------- */
 
+const RANK = {
+  "片尾残字": 0,
+  "静音字幕": 1,
+  "时间轴错位": 2,
+  "闪帧": 3,
+  "时间轴重叠": 4,
+  "过长": 5,
+  "行内重复": 6,
+};
+
 function checkEpisode(cues, probs, ep) {
-  const RANK = {
-    "静音字幕": 0, "片尾残字": 1, "碎片组": 2,
-    "闪帧": 3, "时间轴重叠": 4, "过长": 5, "行内重复": 6,
-  };
   const best = new Map(); // 字幕序号 → 一条问题（同一条只报最要紧的）
   const loose = [];       // 不属于某一条字幕的问题（漏句）
+  const segs = voicedSegments(probs);
 
-  const put = (idx, type, level, reason) => {
+  const put = (idx, type, level, reason, action, auto, preview, extra) => {
     const old = best.get(idx);
     if (old && RANK[old.type] <= RANK[type]) return;
-    best.set(idx, { ep, type, level, time: cues[idx].start, text: cues[idx].text, reason });
+    best.set(idx, {
+      ep,
+      key: `${ep}#${idx}`,
+      idx,
+      type,
+      level,
+      time: cues[idx].start,
+      text: cues[idx].text,
+      reason,
+      action,
+      auto,
+      preview: preview || "",
+      ...(extra || {}),
+    });
   };
 
-  // 1. 没人在说话却有字幕
+  // 1. 没人在说话却有字幕：区分「真该删」和「时间挪错了」
   for (let i = 0; i < cues.length; i++) {
     const c = cues[i];
     const p = probIn(probs, c.start, c.end);
-    if (p < 0.3) put(i, "静音字幕", "danger", `该处人声概率 ${p.toFixed(2)}`);
+    if (p >= VOICE_THR) continue;
+
+    const near = nearestVoice(segs, c.start / 1000, c.end / 1000);
+    if (near && near.gap > 0) {
+      // 声音就在旁边 → 内容多半是对的，只是时间对不上
+      const dur = c.end - c.start;
+      const newStart = near.seg.start * 1000;
+      const newEnd = Math.max(newStart + 300000, newStart + dur);
+      put(
+        i, "时间轴错位", "warn",
+        `人声概率 ${p.toFixed(2)}，声音在 ${(near.gap / 1000).toFixed(1)} 秒外`,
+        "align", false, `挪到 ${fmtMs(newStart / 1000)}`,
+        { newStart, newEnd }
+      );
+    } else if (!near) {
+      put(
+        i, "静音字幕", p < 0.1 ? "danger" : "warn",
+        `人声概率 ${p.toFixed(2)}，前后 1.2 秒内也没人说话`,
+        "delete", p < 0.1, ""
+      );
+    }
   }
 
   for (let i = 0; i < cues.length; i++) {
@@ -198,20 +339,40 @@ function checkEpisode(cues, probs, ep) {
     const dur = (c.end - c.start) / 1000;
     const txt = c.text.replace(/\s/g, "");
 
-    if (dur < 150) put(i, "闪帧", "warn", `时长仅 ${Math.round(dur)}ms`);
-    if (txt.length > 18) put(i, "过长", "info", `${txt.length} 字，建议断句`);
+    if (dur < 150) {
+      put(i, "闪帧", "warn", `时长仅 ${Math.round(dur)}ms`, "extend", true, "延长到 0.8 秒");
+    }
+
+    if (txt.length > MAX_CHARS) {
+      const parts = splitText(txt);
+      if (parts.length >= 2) {
+        put(
+          i, "过长", "info", `${txt.length} 字，超过 ${MAX_CHARS} 字`,
+          "split", true, `拆成「${parts[0]}」/「${parts[1]}」`,
+          { parts }
+        );
+      }
+    }
 
     if (i + 1 < cues.length && cues[i + 1].start < c.end) {
       const ov = Math.round((c.end - cues[i + 1].start) / 1000);
-      put(i, "时间轴重叠", "warn", `与下一条重叠 ${ov}ms`);
+      put(
+        i, "时间轴重叠", "warn", `与下一条重叠 ${ov}ms`,
+        "trim", true, `结尾提前到 ${fmtMs((cues[i + 1].start - GAP_MS * 1000) / 1000)}`
+      );
     }
 
     // 只抓整词重复（恭喜恭喜），叠词（谢谢、婆婆）不算
     const rep = txt.match(/(.{2,4})\1$/);
-    if (rep && txt.length <= 8) put(i, "行内重复", "info", `「${rep[1]}」重复出现`);
+    if (rep && txt.length <= 8 && rep[1].length * 2 >= txt.length * 0.6) {
+      const fixed = c.text.replace(rep[1] + rep[1], rep[1]);
+      if (fixed !== c.text) {
+        put(i, "行内重复", "info", `「${rep[1]}」重复出现`, "dedupe", true, `改成「${fixed}」`, { fixed });
+      }
+    }
   }
 
-  // 2. 碎片组：连续 >=2 条极短、无标点、彼此紧贴
+  // 2. 片尾「未完待续」被 OCR 切成碎片
   let i = 0;
   while (i < cues.length) {
     const c = cues[i];
@@ -236,11 +397,10 @@ function checkEpisode(cues, probs, ep) {
     if (count >= 2) {
       const joined = cues.slice(i, j + 1).map((x) => x.text.replace(/\s/g, "")).join("");
       const isTail = [...joined].every((ch) => TAIL_CHARS.includes(ch));
-      // 只报「未完待续」这类固定话术被切碎的情况；
-      // 普通短句连在一起是正常对白，报了反而添乱
+      // 只报「未完待续」这类固定话术被切碎；普通短句连在一起是正常对白
       if (isTail) {
         for (let k = i; k <= j; k++) {
-          put(k, "片尾残字", "danger", `「未完待续」被切碎，共 ${count} 条`);
+          put(k, "片尾残字", "danger", `「未完待续」被切碎，共 ${count} 条`, "delete", true, `这 ${count} 条一起删`);
         }
       }
     }
@@ -262,9 +422,17 @@ function checkEpisode(cues, probs, ep) {
       const ms = (k - runStart) * STEP;
       if (ms >= 800) {
         loose.push({
-          ep, type: "疑似漏句", level: "danger",
-          time: runStart * STEP * 1000, text: "（无字幕）",
+          ep,
+          key: `${ep}#m${runStart}`,
+          idx: -1,
+          type: "疑似漏句",
+          level: "danger",
+          time: runStart * STEP * 1000,
+          text: "（无字幕）",
           reason: `有人说话 ${Math.round(ms)}ms 但字幕空缺`,
+          action: "manual",
+          auto: false,
+          preview: "需你补写内容",
         });
       }
       runStart = -1;
@@ -274,9 +442,78 @@ function checkEpisode(cues, probs, ep) {
   return [...best.values(), ...loose].sort((a, b) => a.time - b.time);
 }
 
-/* ---------------- 渲染 ---------------- */
+/* ---------------- 应用处理 ---------------- */
 
-const LEVEL_LABEL = { danger: "高", warn: "中", info: "低" };
+/* 按勾选的问题改字幕，返回新的字幕数组 */
+function buildCues(cues, pickedIssues) {
+  const byIdx = new Map();
+  for (const it of pickedIssues) {
+    if (typeof it.idx === "number" && it.idx >= 0) byIdx.set(it.idx, it);
+  }
+
+  const out = [];
+  for (let i = 0; i < cues.length; i++) {
+    const c = { ...cues[i] };
+    const it = byIdx.get(i);
+    if (!it) { out.push(c); continue; }
+
+    switch (it.action) {
+      case "delete":
+        // 整条丢掉
+        break;
+
+      case "dedupe":
+        c.text = it.fixed || c.text;
+        out.push(c);
+        break;
+
+      case "split": {
+        const parts = it.parts || [];
+        if (parts.length < 2) { out.push(c); break; }
+        const total = c.end - c.start;
+        const r = parts[0].length / (parts[0].length + parts[1].length);
+        const mid = c.start + Math.round(total * r);
+        out.push({ start: c.start, end: Math.max(c.start + 200000, mid - GAP_MS * 1000), text: parts[0] });
+        out.push({ start: mid, end: c.end, text: parts[1] });
+        break;
+      }
+
+      case "align":
+        c.start = it.newStart;
+        c.end = it.newEnd;
+        out.push(c);
+        break;
+
+      case "extend":
+        c.end = Math.max(c.end, c.start + MIN_DUR_MS * 1000);
+        out.push(c);
+        break;
+
+      case "trim": {
+        const nx = cues[i + 1];
+        if (nx) c.end = nx.start - GAP_MS * 1000;
+        if (c.end <= c.start + 100000) c.end = c.start + 100000;
+        out.push(c);
+        break;
+      }
+
+      default:
+        out.push(c);
+    }
+  }
+
+  // 挪位置之后顺序可能乱，先按时间重排，再统一防重叠
+  out.sort((a, b) => a.start - b.start);
+  for (let i = 0; i < out.length - 1; i++) {
+    const limit = out[i + 1].start - GAP_MS * 1000;
+    if (out[i].end > limit) {
+      out[i].end = Math.max(out[i].start + 100000, limit);
+    }
+  }
+  return out;
+}
+
+/* ---------------- 渲染 ---------------- */
 
 function render() {
   const issues = state.issues;
@@ -285,40 +522,58 @@ function render() {
 
   const byType = {};
   for (const it of issues) byType[it.type] = (byType[it.type] || 0) + 1;
-  const order = ["静音字幕", "片尾残字", "疑似漏句", "闪帧", "时间轴重叠", "过长", "行内重复"];
+  const order = ["片尾残字", "静音字幕", "时间轴错位", "疑似漏句", "闪帧", "时间轴重叠", "过长", "行内重复"];
   const chips = order
     .filter((t) => byType[t])
     .map((t) => `<span class="pf-chip">${t} ${byType[t]}</span>`)
     .join("");
 
+  const fixable = issues.filter((it) => it.action !== "manual").length;
   const rate = total ? ((issues.length / total) * 100).toFixed(1) : "0";
   el("pfVerdict").innerHTML = `
     <div class="pf-verdict-main">
-      <strong>${issues.length}</strong> 处待看
-      <span class="pf-verdict-sub">共 ${total} 条字幕，占 ${rate}%</span>
+      <strong>${issues.length}</strong> 处待处理
+      <span class="pf-verdict-sub">共 ${total} 条字幕，占 ${rate}% · 其中 ${fixable} 处可一键处理</span>
     </div>
     <div class="pf-chips">${chips || '<span class="pf-chip is-ok">未发现问题</span>'}</div>`;
 
   el("pfCountNote").textContent = issues.length ? `按集排列，共 ${issues.length} 条` : "";
 
   el("pfRows").innerHTML = issues
-    .map(
-      (it) => `<tr>
+    .map((it) => {
+      const on = state.picked.has(it.key);
+      const manual = it.action === "manual";
+      const rowCls = "pf-row" + (on ? "" : " is-off");
+      const textCls = it.action === "delete" ? "pf-text is-del" : "pf-text";
+      const act = manual
+        ? `<span class="pf-act is-manual">${ACTION_LABEL.manual}</span>`
+        : `<span class="pf-act">${ACTION_LABEL[it.action]}</span>` +
+          (it.preview ? `<span class="pf-act-note">${escapeHtml(it.preview)}</span>` : "");
+      return `<tr class="${rowCls}" data-key="${it.key}">
+        <td class="pf-check"><input type="checkbox" data-key="${it.key}" ${on ? "checked" : ""} ${manual ? "disabled" : ""} /></td>
         <td>${it.ep}</td>
         <td class="pf-time">${fmtMs(it.time / 1000)}</td>
         <td><span class="pf-tag pf-${it.level}">${it.type}</span></td>
-        <td class="pf-text">${escapeHtml(it.text)}</td>
+        <td class="${textCls}">${escapeHtml(it.text)}</td>
+        <td class="pf-act-cell">${act}</td>
         <td class="pf-reason">${escapeHtml(it.reason)}</td>
-      </tr>`
-    )
+      </tr>`;
+    })
     .join("");
 
   el("pfStats").textContent =
     `已校对 ${state.stats.eps} 集 · ${state.stats.cues} 条字幕 · 标出 ${issues.length} 处`;
+
+  updatePickCount();
 }
 
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+function updatePickCount() {
+  const n = state.picked.size;
+  const fixable = state.issues.filter((it) => it.action !== "manual").length;
+  el("pfPickCount").textContent = n ? `已选 ${n} / ${fixable} 项` : "未选任何项";
+  const btn = el("pfApply");
+  btn.disabled = n === 0;
+  btn.textContent = n ? `生成校对后字幕（${n} 处）` : "生成校对后字幕";
 }
 
 /* ---------------- 运行 ---------------- */
@@ -350,6 +605,8 @@ async function run() {
   el("pfWorkspace").hidden = true;
   clearLog();
   state.issues = [];
+  state.episodes = [];
+  state.picked = new Set();
   state.stats = { cues: 0, eps: 0 };
 
   setNote("准备语音检测引擎…");
@@ -392,32 +649,95 @@ async function run() {
 
     const found = probs
       ? checkEpisode(cues, probs, epName)
-      : checkEpisode(cues, new Float32Array(Math.ceil((cues[cues.length - 1].end / 1000 / STEP))).fill(1), epName)
-          .filter((x) => x.type !== "静音字幕" && x.type !== "疑似漏句");
+      : checkEpisode(
+          cues,
+          new Float32Array(Math.ceil(cues[cues.length - 1].end / 1000 / STEP)).fill(1),
+          epName
+        ).filter((x) => x.type !== "静音字幕" && x.type !== "时间轴错位" && x.type !== "疑似漏句");
 
+    state.episodes.push({ ep: epName, fileName: sub.name, cues, issues: found });
     state.issues.push(...found);
     state.stats.cues += cues.length;
     state.stats.eps += 1;
     log(`  完成：${cues.length} 条字幕，标出 ${found.length} 处`);
   }
 
+  state.picked = new Set(state.issues.filter((it) => it.auto).map((it) => it.key));
   render();
   setNote("");
   el("pfRun").disabled = false;
   log(`全部完成`);
 }
 
-/* ---------------- 导出 ---------------- */
+/* ---------------- 生成校对后的字幕 ---------------- */
+
+async function applyAll() {
+  if (!state.picked.size) return;
+  const btn = el("pfApply");
+  btn.disabled = true;
+  const before = btn.textContent;
+  btn.textContent = "正在生成…";
+
+  try {
+    const files = state.episodes.map((ep) => {
+      const chosen = ep.issues.filter((it) => state.picked.has(it.key));
+      const out = buildCues(ep.cues, chosen);
+      return { name: ep.fileName, text: buildSrt(out), changed: chosen.length };
+    });
+    const totalChanged = files.reduce((a, f) => a + f.changed, 0);
+    let saved = false;
+
+    if (state.subDir && typeof state.subDir.getDirectoryHandle === "function") {
+      try {
+        const dir = await state.subDir.getDirectoryHandle("校对后", { create: true });
+        for (const f of files) {
+          const fh = await dir.getFileHandle(f.name, { create: true });
+          const w = await fh.createWritable();
+          await w.write(new Blob([f.text], { type: "text/plain;charset=utf-8" }));
+          await w.close();
+        }
+        saved = true;
+        setNote(`已保存 ${files.length} 集到字幕文件夹下的「校对后」，共应用 ${totalChanged} 处处理。`);
+      } catch (err) {
+        log(`写入文件夹失败（${err.message || err}），改为逐集下载`);
+      }
+    }
+
+    if (!saved) {
+      // 用「选择文件」方式选的，浏览器不给写权限，只能逐集下载
+      for (const f of files) {
+        const url = URL.createObjectURL(new Blob([f.text], { type: "text/plain;charset=utf-8" }));
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = f.name;
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+      setNote(`已下载 ${files.length} 集，共应用 ${totalChanged} 处处理。`);
+    }
+  } catch (err) {
+    setNote("生成失败：" + (err.message || err), "is-bad");
+  } finally {
+    btn.disabled = state.picked.size === 0;
+    btn.textContent = before;
+    updatePickCount();
+  }
+}
+
+/* ---------------- 导出清单 ---------------- */
 
 async function exportList() {
   if (!state.issues.length) return;
-  const head = ["集", "时间", "类型", "字幕", "依据"];
+  const head = ["集", "时间", "类型", "字幕", "处理方式", "处理后", "依据", "是否采纳"];
   const rows = state.issues.map((it) => [
     it.ep,
     fmtMs(it.time / 1000),
     it.type,
     it.text.replace(/"/g, '""'),
-    it.reason,
+    ACTION_LABEL[it.action] || it.action,
+    (it.preview || "").replace(/"/g, '""'),
+    it.reason.replace(/"/g, '""'),
+    state.picked.has(it.key) ? "是" : "否",
   ]);
   const csv = [head, ...rows].map((r) => r.map((c) => `"${c}"`).join(",")).join("\r\n");
   const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
@@ -489,6 +809,7 @@ function addFiles(files, kind) {
     el("pfClearVideo").hidden = false;
   } else {
     state.subs = list;
+    state.subDir = null;
     el("pfSubInfo").textContent = `${list.length} 个字幕`;
     el("pfClearSub").hidden = false;
   }
@@ -526,6 +847,27 @@ function bindDrop(id, kind) {
   });
 }
 
+/* ---------------- 勾选 ---------------- */
+
+function pickBy(mode) {
+  if (mode === "all") {
+    state.picked = new Set(state.issues.filter((it) => it.action !== "manual").map((it) => it.key));
+  } else if (mode === "safe") {
+    state.picked = new Set(state.issues.filter((it) => it.auto).map((it) => it.key));
+  } else {
+    state.picked = new Set();
+  }
+  // 只刷新勾选状态，不重排表格
+  for (const tr of el("pfRows").querySelectorAll("tr[data-key]")) {
+    const k = tr.dataset.key;
+    const cb = tr.querySelector('input[type="checkbox"]');
+    const on = state.picked.has(k);
+    if (cb) cb.checked = on;
+    tr.classList.toggle("is-off", !on);
+  }
+  updatePickCount();
+}
+
 /* ---------------- 初始化 ---------------- */
 
 export function initProofread() {
@@ -548,6 +890,22 @@ export function initProofread() {
 
   el("pfRun").addEventListener("click", run);
   el("pfSave").addEventListener("click", exportList);
+  el("pfApply").addEventListener("click", applyAll);
 
-  window.__pf = { checkEpisode, parseSrt, state };
+  el("pfPickAll").addEventListener("click", () => pickBy("all"));
+  el("pfPickSafe").addEventListener("click", () => pickBy("safe"));
+  el("pfPickNone").addEventListener("click", () => pickBy("none"));
+
+  el("pfRows").addEventListener("change", (e) => {
+    const cb = e.target.closest('input[type="checkbox"]');
+    if (!cb) return;
+    const k = cb.dataset.key;
+    if (cb.checked) state.picked.add(k);
+    else state.picked.delete(k);
+    const tr = cb.closest("tr");
+    if (tr) tr.classList.toggle("is-off", !cb.checked);
+    updatePickCount();
+  });
+
+  window.__pf = { checkEpisode, parseSrt, buildCues, buildSrt, state };
 }

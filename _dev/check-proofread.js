@@ -3,12 +3,13 @@ const fs = require("fs");
 const path = require("path");
 
 const CHROME = "C:/Program Files/Google/Chrome/Application/chrome.exe";
-const PORT = 9331;
+const PORT = Number(process.env.PF_PORT || 9335);
 const URL = process.argv[2] || "http://127.0.0.1:8017/index.html?t=" + Date.now();
-const OUT = process.argv[3] || "shots";
+const OUT = process.argv[3] || "shots-pf";
 
 const VIDEO_DIR = process.env.PF_VIDEO || "E:/阿月/技术员同志/测试/104066 A Devil in Her Corner/原剧";
 const SUB_DIR = process.env.PF_SUB || "E:/阿月/技术员同志/测试/104066 A Devil in Her Corner/中英字幕/zh原版";
+const EPS = Number(process.env.PF_EPS || 3);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -54,7 +55,7 @@ class CDP {
     `--remote-debugging-port=${PORT}`,
     `--user-data-dir=${path.join(process.env.TEMP, "cdp-pf-" + Date.now())}`,
     "--no-first-run", "--disable-gpu", "--hide-scrollbars",
-    "--window-size=1440,1100", "about:blank",
+    "--window-size=1440,1200", "about:blank",
   ]);
 
   try {
@@ -87,47 +88,86 @@ class CDP {
 
     const ev = async (expr) => {
       const r = await cdp.send("Runtime.evaluate", { expression: expr, awaitPromise: true, returnByValue: true }, S);
-      if (r.exceptionDetails) return { error: r.exceptionDetails.text + " " + (r.exceptionDetails.exception?.description || "") };
+      if (r.exceptionDetails) return "ERR: " + r.exceptionDetails.text + " " + (r.exceptionDetails.exception?.description || "");
       return r.result.value;
     };
 
-    console.log("导航项:", await ev(`[...document.querySelectorAll('.nav-item')].map(b=>b.textContent.trim()).join(' | ')`));
-
     await ev(`document.querySelector('.nav-item[data-page="proofread"]').click()`);
     await sleep(1200);
-    console.log("当前页:", await ev(`document.querySelector('.page.is-active')?.id`));
 
-    // 注入文件
-    const setFiles = async (inputId, dir, filter) => {
-      const names = fs.readdirSync(dir).filter(filter).slice(0, 5);
+    const setFiles = async (inputId, dir, filter, take) => {
+      const names = fs.readdirSync(dir).filter(filter).slice(0, take);
       const { root } = await cdp.send("DOM.getDocument", {}, S);
       const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector: "#" + inputId }, S);
       await cdp.send("DOM.setFileInputFiles", { nodeId, files: names.map((n) => path.join(dir, n)) }, S);
       return names;
     };
 
-    const vids = await setFiles("pfVideoPicker", VIDEO_DIR, (n) => /\.mp4$/i.test(n));
+    const vids = await setFiles("pfVideoPicker", VIDEO_DIR, (n) => /\.mp4$/i.test(n), EPS);
     await sleep(400);
-    const subs = await setFiles("pfSubPicker", SUB_DIR, (n) => /^0[1-3]\./.test(n));
+    const subs = await setFiles("pfSubPicker", SUB_DIR, (n) => /^\d+\./i.test(n), EPS);
     await sleep(400);
     console.log("注入视频:", vids.join(", "));
     console.log("注入字幕:", subs.join(", "));
-    console.log("状态:", await ev(`JSON.stringify({v:__pf.state.videos.length, s:__pf.state.subs.length})`));
 
     const t0 = Date.now();
     await ev(`document.getElementById('pfRun').click()`);
     for (let i = 0; i < 90; i++) {
       await sleep(2000);
-      const note = await ev(`document.getElementById('pfNote').textContent`);
       const done = await ev(`!document.getElementById('pfWorkspace').hidden`);
-      if (i % 3 === 0) console.log(`  ${Math.round((Date.now()-t0)/1000)}s ${note}`);
       if (done) break;
     }
     console.log("耗时:", Math.round((Date.now() - t0) / 1000) + "s");
 
-    console.log("结论:", await ev(`document.getElementById('pfVerdict').innerText.replace(/\\n+/g,' / ')`));
-    console.log("统计:", await ev(`document.getElementById('pfStats').textContent`));
-    console.log("前 12 行:", await ev(`[...document.querySelectorAll('#pfRows tr')].slice(0,12).map(tr=>[...tr.children].map(td=>td.innerText).join(' | ')).join('\\n')`));
+    console.log("\n结论:", await ev(`document.getElementById('pfVerdict').innerText.replace(/\\n+/g,' / ')`));
+    console.log("表头:", await ev(`[...document.querySelector('#pfRows').closest('table').querySelectorAll('thead th')].map(t=>t.textContent.trim()||'□').join(' | ')`));
+    console.log("\n前 10 行:");
+    console.log(
+      await ev(`[...document.querySelectorAll('#pfRows tr')].slice(0,10).map(tr=>[...tr.children].map((td,i)=> i===0 ? (td.querySelector('input')?.checked?'[x]':'[ ]') : td.innerText.replace(/\\n/g,' / ')).join(' | ')).join('\\n')`)
+    );
+
+    console.log("\n默认勾选:", await ev(`document.getElementById('pfPickCount').textContent`));
+    await ev(`document.getElementById('pfPickSafe').click()`);
+    console.log("只勾建议项:", await ev(`document.getElementById('pfPickCount').textContent`));
+    await ev(`document.getElementById('pfPickAll').click()`);
+    console.log("全部采纳:", await ev(`document.getElementById('pfPickCount').textContent`));
+    console.log("按钮文字:", await ev(`document.getElementById('pfApply').textContent`));
+
+    // 不落盘，先算一遍结果对不对
+    const applied = await ev(`(() => {
+      const eps = __pf.state.episodes;
+      let before = 0, after = 0, details = [];
+      for (const ep of eps) {
+        const chosen = ep.issues.filter(it => __pf.state.picked.has(it.key));
+        const out = __pf.buildCues(ep.cues, chosen);
+        before += ep.cues.length; after += out.length;
+        details.push(ep.ep + ' ' + ep.cues.length + '→' + out.length + ' (改 ' + chosen.length + ')');
+      }
+      return JSON.stringify({ before, after, details });
+    })()`);
+    console.log("\n应用结果:", applied);
+
+    const sanity = await ev(`(() => {
+      const bad = [];
+      for (const ep of __pf.state.episodes) {
+        const chosen = ep.issues.filter(it => __pf.state.picked.has(it.key));
+        const out = __pf.buildCues(ep.cues, chosen);
+        for (let i = 0; i < out.length; i++) {
+          if (out[i].end <= out[i].start) bad.push(ep.ep + '#' + i + ' 时长<=0');
+          if (i + 1 < out.length && out[i].end > out[i + 1].start) bad.push(ep.ep + '#' + i + ' 压住下一条');
+        }
+      }
+      return JSON.stringify({ bad: bad.slice(0, 8), total: bad.length });
+    })()`);
+    console.log("时间轴自检:", sanity);
+
+    // 把应用结果导出来，方便和人工修改稿逐条比对
+    const srts = await ev(`JSON.stringify(__pf.state.episodes.map(ep => {
+      const chosen = ep.issues.filter(it => __pf.state.picked.has(it.key));
+      return { name: ep.fileName, text: __pf.buildSrt(__pf.buildCues(ep.cues, chosen)) };
+    }))`);
+    fs.writeFileSync(path.join(OUT, "applied.json"), srts);
+
     console.log("JS 错误:", errs.length ? errs.slice(0, 5).join(" || ") : "无");
 
     const { data } = await cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true }, S);
