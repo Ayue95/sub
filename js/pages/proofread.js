@@ -290,6 +290,13 @@ const RANK = {
 
 const CJK = /[\u4e00-\u9fff]/;
 
+// 去掉空格与标点，只留字面内容，用于比较两条字幕是不是同一句
+function plainText(s) {
+  return (s || "")
+    .replace(/[\s\u200b\uFEFF]/g, "")
+    .replace(/[，。！？、；：“”‘’…—,.!?;:"'()（）《》【】\-_~·]/g, "");
+}
+
 // 文字碎片：OCR 残留、背景字、被切碎的字。人工校对时真正会删的就是这类。
 // 只认两类高把握的：整条没有中文（背景英文字、界面文字、乱码）、极短的闪帧。
 // 单字/双字的中文短句一律不动——「看」「对」「来」「念念」这类都是真台词。
@@ -342,29 +349,95 @@ function checkEpisode(cues, probs, ep) {
   };
 
   // 1. 文字碎片：OCR 残留、背景字、被切碎的字 → 默认勾选删除
-  //    画面文字被重复抓取时，会出现「起止时间完全相同、同一句在本集出现多次」的条目
   const textCount = new Map();
-  const rangeCount = new Map();
   for (const c of cues) {
-    const k = c.text.replace(/\s/g, "");
+    const k = plainText(c.text);
     textCount.set(k, (textCount.get(k) || 0) + 1);
-    const r = Math.round(c.start / 120) + "|" + Math.round(c.end / 120);
-    rangeCount.set(r, (rangeCount.get(r) || 0) + 1);
   }
-  for (let i = 0; i < cues.length; i++) {
+
+  // 1.1 画面文字被重复抓取：同一时刻并排出现多条
+  //     画面上挂着牌子（手术室 / 岗位职责 / 林薇薇），OCR 会一次抓出好几条，时间完全一样。
+  //     处理：本集反复出现的先删；剩下只留最像台词的一条（纯中文、4 字以上、最长）；
+  //     几条一样长分不出主次时只标出来，交给人工判断。
+  const rangeGroups = new Map();
+  cues.forEach((c, i) => {
+    const r = Math.round(c.start / 60000) + "|" + Math.round(c.end / 60000);
+    if (!rangeGroups.has(r)) rangeGroups.set(r, []);
+    rangeGroups.get(r).push(i);
+  });
+  for (const [, idxs] of rangeGroups) {
+    if (idxs.length < 2) continue;
+    const rest = [];
+    for (const i of idxs) {
+      const k = plainText(cues[i].text);
+      const n = textCount.get(k) || 1;
+      if (n >= 2) {
+        put(i, "碎片/背景字", "danger", `和另 ${idxs.length - 1} 条字幕起止时间完全相同，本句在本集出现 ${n} 次，是画面上的固定文字`, "delete", true, "");
+      } else {
+        rest.push(i);
+      }
+    }
+    if (rest.length < 2) continue;
+    const pool = rest.filter((i) => {
+      const t = plainText(cues[i].text);
+      return CJK.test(t) && !/[A-Za-z]/.test(t) && t.length >= 4;
+    });
+    pool.sort((a, b) => plainText(cues[b].text).length - plainText(cues[a].text).length);
+    if (!pool.length) {
+      // 没有一条像台词（都是键位、界面字、人名牌），分不出该留哪条 → 只标不勾
+      for (const i of rest) {
+        put(i, "碎片/背景字", "warn", `和另 ${idxs.length - 1} 条字幕起止时间完全相同，多半是画面上的固定文字，请自己确认`, "delete", false, "");
+      }
+    } else if (pool.length === 1) {
+      const keep = pool[0];
+      for (const i of rest) {
+        if (i === keep) continue;
+        put(i, "碎片/背景字", "danger", `和「${cues[keep].text}」同时出现，是画面上的固定文字`, "delete", true, "");
+      }
+    } else {
+      // 分不出哪条是台词，只标不勾
+      for (const i of rest) {
+        put(i, "碎片/背景字", "warn", `和另 ${rest.length - 1} 条字幕起止时间完全相同，分不清哪条是台词，请自己确认`, "delete", false, "");
+      }
+    }
+  }
+
+  // 1.2 同一句被切碎后紧挨着重复一次（OCR 把一句话切成两段）
+  //     两条文字相同、间隔不到 1.2 秒、其中一条短得装不下这句话 → 删短的那条
+  const byText = new Map();
+  cues.forEach((c, i) => {
+    const key = plainText(c.text);
+    if (!key) return;
+    if (!byText.has(key)) byText.set(key, []);
+    byText.get(key).push(i);
+  });
+  for (const [, idxs] of byText) {
+    if (idxs.length < 2) continue;
+    for (let a = 0; a < idxs.length; a += 1) {
+      for (let b = a + 1; b < idxs.length; b += 1) {
+        const A = cues[idxs[a]], B = cues[idxs[b]];
+        if (Math.abs(B.start - A.start) > 1200000) continue;
+        const dA = A.end - A.start, dB = B.end - B.start;
+        const shortIdx = dA < dB ? idxs[a] : idxs[b];
+        const shortDur = Math.min(dA, dB);
+        if (shortDur >= 400000) continue;
+        put(shortIdx, "碎片/背景字", "danger", `同一句在 ${(Math.abs(B.start - A.start) / 1e6).toFixed(1)} 秒内重复出现，这条只有 ${(shortDur / 1e6).toFixed(2)} 秒，是切碎的残片`, "delete", true, "");
+      }
+    }
+  }
+
+  for (let i = 0; i < cues.length; i += 1) {
     const c = cues[i];
     const dur = Math.round((c.end - c.start) / 1000);
-    const k = c.text.replace(/\s/g, "");
-    const r = Math.round(c.start / 120) + "|" + Math.round(c.end / 120);
-    const dupCapture = rangeCount.get(r) >= 2 && textCount.get(k) >= 2;
-    const frag = isFragment(c) || dupCapture;
-    if (!frag) continue;
-    const why = dupCapture
-      ? "和另一条字幕起止时间完全相同，画面文字被重复抓取"
-      : CJK.test(c.text)
-        ? `${dur}ms 的闪帧碎片`
-        : "没有中文，是背景字或乱码";
-    put(i, "碎片/背景字", "danger", why, "delete", true, "");
+    if (isFragment(c)) {
+      put(i, "碎片/背景字", "danger", CJK.test(c.text) ? `${dur}ms 的闪帧碎片` : "没有中文，是背景字或乱码", "delete", true, "");
+      continue;
+    }
+    // 一闪而过却塞了很多字：不可能念完，是 OCR 扫过画面
+    const t = plainText(c.text);
+    if (c.end - c.start < 200000 && t.length >= 6) {
+      put(i, "碎片/背景字", "danger", `只有 ${Math.round((c.end - c.start) / 1000)}ms 却写了 ${t.length} 个字，不可能念完`, "delete", true, "");
+    }
   }
 
   // 2. 整段没人说话的长句：只提示，不默认删。
