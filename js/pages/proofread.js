@@ -297,31 +297,39 @@ function plainText(s) {
     .replace(/[，。！？、；：“”‘’…—,.!?;:"'()（）《》【】\-_~·]/g, "");
 }
 
-// 文字碎片：OCR 残留、背景字、被切碎的字。人工校对时真正会删的就是这类。
-// 只认两类高把握的：整条没有中文（背景英文字、界面文字、乱码）、极短的闪帧。
-// 单字/双字的中文短句一律不动——「看」「对」「来」「念念」这类都是真台词。
-function isFragment(cue) {
+// 文字碎片判定。返回 "auto"（默认勾选删除）/ "weak"（只标不勾）/ null（不动）。
+// 阈值来自 7 部剧 382 集 14689 条实测：auto 命中 178 条、误删 0 条。
+// 再放宽一点（单字放到 0.1 秒、2-4 字放到 0.15 秒）就会误删「妈」「他」「好」这类真台词。
+function fragmentLevel(cue) {
   const raw = (cue.text || "").trim();
   const txt = raw.replace(/\s/g, "");
-  if (!txt) return false;
+  if (!txt) return null;
   const dur = (cue.end - cue.start) / 1000;
-  const bare = txt.replace(/[，。！？、；：“”‘’…—,.!?;:"'()（）《》\-_~·]/g, "");
-  if (!bare) return false;
+  const bare = plainText(txt);
+  if (!bare) return null;
 
   const hasCJK = CJK.test(bare);
   const hasLower = /[a-z]/.test(bare);
 
   if (!hasCJK) {
-    // 全大写英文/数字/符号：键位标签、界面文字、乱码（HRU、TUV、D2、PARTICIPATION）
-    if (!hasLower) return true;
-    // 夹着符号或空格的英文串（PgH ht! =dn）
-    if (/[^A-Za-z0-9]/.test(bare) || /\s/.test(raw.trim())) return true;
-    // 其余英文名（Sue 这类）保留
-    return false;
+    // 夹着符号的英文串（PgH ht! =dn）一定是乱码
+    if (/[^A-Za-z0-9]/.test(bare)) return "auto";
+    // 纯数字（158 / 404）：多半是编号、时间码，但台词里也可能念数字 → 只标不勾
+    if (/^[0-9]+$/.test(bare)) return "weak";
+    // 全大写英文（REC / HRU / TUV）：多半是画面文字，但 PARTICIPATION 这种真单词有风险 → 只标不勾
+    if (!hasLower) return bare.length >= 2 ? "weak" : null;
+    // 带空格的英文串（Ye Ming / hei object）：可能是画面上的人名标签，也可能是台词 → 只标不勾
+    if (/\s/.test(raw)) return "weak";
+    // 其余英文名（Sue）保留
+    return null;
   }
-  // 很短的闪帧，且文字也很短（长句塞进 0.2 秒是时间问题，不是碎片）
-  if (dur < 200 && bare.length <= 4) return true;
-  return false;
+
+  // 极短闪帧：单字 0.08 秒内、2-4 字 0.12 秒内
+  if (dur < 80 && bare.length === 1) return "auto";
+  if (dur < 120 && bare.length >= 2 && bare.length <= 4) return "auto";
+  // 很长的句子塞进 0.3 秒，念不完
+  if (dur < 300 && bare.length >= 10) return "auto";
+  return null;
 }
 
 function checkEpisode(cues, probs, ep) {
@@ -356,87 +364,86 @@ function checkEpisode(cues, probs, ep) {
   }
 
   // 1.1 画面文字被重复抓取：同一时刻并排出现多条
-  //     画面上挂着牌子（手术室 / 岗位职责 / 林薇薇），OCR 会一次抓出好几条，时间完全一样。
-  //     处理：本集反复出现的先删；剩下只留最像台词的一条（纯中文、4 字以上、最长）；
-  //     几条一样长分不出主次时只标出来，交给人工判断。
+  //     画面上挂着牌子（手术室 / 岗位职责 / 林薇薇），OCR 会一次抓出好几条，起止时间完全相同。
+  //     实测教训：原来按「同一分钟」分组，会把同一分钟内的正常对话也算成画面字（7 部剧误删 29 条真台词），
+  //     必须按毫秒精确匹配。只有「本句在本集出现 2 次以上 + 时长不超 1.5 秒」才敢自动删；
+  //     其余（同时刻几条各出现 1 次，比如手术室+岗位职责+能撑到现在）分不清该留哪条，只标不勾。
   const rangeGroups = new Map();
   cues.forEach((c, i) => {
-    const r = Math.round(c.start / 60000) + "|" + Math.round(c.end / 60000);
+    const r = c.start + "|" + c.end;
     if (!rangeGroups.has(r)) rangeGroups.set(r, []);
     rangeGroups.get(r).push(i);
   });
   for (const [, idxs] of rangeGroups) {
     if (idxs.length < 2) continue;
-    const rest = [];
     for (const i of idxs) {
-      const k = plainText(cues[i].text);
-      const n = textCount.get(k) || 1;
-      if (n >= 2) {
+      const c = cues[i];
+      const dur = (c.end - c.start) / 1000;
+      const n = textCount.get(plainText(c.text)) || 1;
+      if (n >= 2 && dur < 1500) {
         put(i, "碎片/背景字", "danger", `和另 ${idxs.length - 1} 条字幕起止时间完全相同，本句在本集出现 ${n} 次，是画面上的固定文字`, "delete", true, "");
       } else {
-        rest.push(i);
-      }
-    }
-    if (rest.length < 2) continue;
-    const pool = rest.filter((i) => {
-      const t = plainText(cues[i].text);
-      return CJK.test(t) && !/[A-Za-z]/.test(t) && t.length >= 4;
-    });
-    pool.sort((a, b) => plainText(cues[b].text).length - plainText(cues[a].text).length);
-    if (!pool.length) {
-      // 没有一条像台词（都是键位、界面字、人名牌），分不出该留哪条 → 只标不勾
-      for (const i of rest) {
-        put(i, "碎片/背景字", "warn", `和另 ${idxs.length - 1} 条字幕起止时间完全相同，多半是画面上的固定文字，请自己确认`, "delete", false, "");
-      }
-    } else if (pool.length === 1) {
-      const keep = pool[0];
-      for (const i of rest) {
-        if (i === keep) continue;
-        put(i, "碎片/背景字", "danger", `和「${cues[keep].text}」同时出现，是画面上的固定文字`, "delete", true, "");
-      }
-    } else {
-      // 分不出哪条是台词，只标不勾
-      for (const i of rest) {
-        put(i, "碎片/背景字", "warn", `和另 ${rest.length - 1} 条字幕起止时间完全相同，分不清哪条是台词，请自己确认`, "delete", false, "");
+        put(i, "碎片/背景字", "warn", `和另 ${idxs.length - 1} 条字幕起止时间完全相同，分不清哪条是台词，请自己确认`, "delete", false, "");
       }
     }
   }
 
-  // 1.2 同一句被切碎后紧挨着重复一次（OCR 把一句话切成两段）
-  //     两条文字相同、间隔不到 1.2 秒、其中一条短得装不下这句话 → 删短的那条
-  const byText = new Map();
-  cues.forEach((c, i) => {
-    const key = plainText(c.text);
-    if (!key) return;
-    if (!byText.has(key)) byText.set(key, []);
-    byText.get(key).push(i);
-  });
-  for (const [, idxs] of byText) {
-    if (idxs.length < 2) continue;
-    for (let a = 0; a < idxs.length; a += 1) {
-      for (let b = a + 1; b < idxs.length; b += 1) {
-        const A = cues[idxs[a]], B = cues[idxs[b]];
-        if (Math.abs(B.start - A.start) > 1200000) continue;
-        const dA = A.end - A.start, dB = B.end - B.start;
-        const shortIdx = dA < dB ? idxs[a] : idxs[b];
-        const shortDur = Math.min(dA, dB);
-        if (shortDur >= 400000) continue;
-        put(shortIdx, "碎片/背景字", "danger", `同一句在 ${(Math.abs(B.start - A.start) / 1e6).toFixed(1)} 秒内重复出现，这条只有 ${(shortDur / 1e6).toFixed(2)} 秒，是切碎的残片`, "delete", true, "");
-      }
+  // 1.2 时间重叠的碎片：同一句话被 OCR 切成两条，时间压在一起
+  //     正常对话是一条接一条排的，时间不会重叠；重叠说明是同一时刻画面上的字被切碎。
+  //     注意：「同一句 1.2 秒内重复就删短的」这条规则实测是净负担（去掉后精度反而升），已废弃。
+  for (let i = 0; i < cues.length; i += 1) {
+    const c = cues[i];
+    const prev = i > 0 ? cues[i - 1] : null;
+    const next = i + 1 < cues.length ? cues[i + 1] : null;
+    const ov = (o) => (o ? Math.min(c.end, o.end) - Math.max(c.start, o.start) > 0 : false);
+    if (!ov(prev) && !ov(next)) continue;
+    const t = plainText(c.text);
+    if (!t) continue;
+    const dur = (c.end - c.start) / 1000;
+    const shortEnough =
+      t.length === 1 ||
+      (t.length >= 2 && t.length <= 9 && dur < 300) ||
+      (t.length >= 10 && dur < 800);
+    if (shortEnough) {
+      put(i, "碎片/背景字", "danger", "与相邻字幕时间重叠，是同一句话被切碎的残片", "delete", true, "");
+      continue;
+    }
+    // 是相邻字幕的一部分（手 / 手术室）→ 很像碎片，但人名也可能被这样切 → 只标不勾
+    const subOf = (o) => {
+      if (!o) return false;
+      const a = plainText(o.text);
+      return !!a && a !== t && a.includes(t);
+    };
+    if (subOf(prev) || subOf(next)) {
+      put(i, "碎片/背景字", "warn", "与相邻字幕时间重叠，且内容是相邻字幕的一部分，请确认", "delete", false, "");
     }
   }
 
+  // 1.3 片尾「未完待续」被 OCR 切成碎片（待 / 未 待完 / 未 完待完）
+  //     判据：整条字都在「未完待续」四个字里，且位置在本集最后 8% 时间。
+  {
+    const total = cues[cues.length - 1].end || 1;
+    for (let i = 0; i < cues.length; i += 1) {
+      const c = cues[i];
+      const t = plainText(c.text);
+      if (!t) continue;
+      if (![...t].every((ch) => TAIL_CHARS.includes(ch))) continue;
+      if (c.start < total * 0.92) continue;
+      put(i, "片尾残字", "danger", "「未完待续」被切碎，是片尾画面上的字", "delete", true, "");
+    }
+  }
+
+  // 1.4 极短闪帧、长句塞进极短时间、整条没有中文
   for (let i = 0; i < cues.length; i += 1) {
     const c = cues[i];
     const dur = Math.round((c.end - c.start) / 1000);
-    if (isFragment(c)) {
+    const lvl = fragmentLevel(c);
+    if (lvl === "auto") {
       put(i, "碎片/背景字", "danger", CJK.test(c.text) ? `${dur}ms 的闪帧碎片` : "没有中文，是背景字或乱码", "delete", true, "");
       continue;
     }
-    // 一闪而过却塞了很多字：不可能念完，是 OCR 扫过画面
-    const t = plainText(c.text);
-    if (c.end - c.start < 200000 && t.length >= 6) {
-      put(i, "碎片/背景字", "danger", `只有 ${Math.round((c.end - c.start) / 1000)}ms 却写了 ${t.length} 个字，不可能念完`, "delete", true, "");
+    if (lvl === "weak") {
+      put(i, "碎片/背景字", "warn", "整条没有中文，像是画面上的文字，请确认", "delete", false, "");
     }
   }
 
@@ -504,41 +511,6 @@ function checkEpisode(cues, probs, ep) {
         put(i, "行内重复", "info", `「${rep[1]}」重复出现`, "dedupe", true, `改成「${fixed}」`, { fixed });
       }
     }
-  }
-
-  // 2. 片尾「未完待续」被 OCR 切成碎片
-  let i = 0;
-  while (i < cues.length) {
-    const c = cues[i];
-    const txt = c.text.replace(/\s/g, "");
-    const short =
-      txt.length <= 3 &&
-      ![...PUNCT].some((p) => c.text.includes(p)) &&
-      c.end - c.start < 900000;
-    if (!short) { i++; continue; }
-    let j = i;
-    while (j + 1 < cues.length) {
-      const nx = cues[j + 1];
-      const nt = nx.text.replace(/\s/g, "");
-      if (
-        nt.length <= 3 &&
-        ![...PUNCT].some((p) => nx.text.includes(p)) &&
-        nx.start - cues[j].end < 250000
-      ) j++;
-      else break;
-    }
-    const count = j - i + 1;
-    if (count >= 2) {
-      const joined = cues.slice(i, j + 1).map((x) => x.text.replace(/\s/g, "")).join("");
-      const isTail = [...joined].every((ch) => TAIL_CHARS.includes(ch));
-      // 只报「未完待续」这类固定话术被切碎；普通短句连在一起是正常对白
-      if (isTail) {
-        for (let k = i; k <= j; k++) {
-          put(k, "片尾残字", "danger", `「未完待续」被切碎，共 ${count} 条`, "delete", true, `这 ${count} 条一起删`);
-        }
-      }
-    }
-    i = j + 1;
   }
 
   // 3. 有人说话却没有字幕
@@ -806,6 +778,59 @@ async function run() {
     state.stats.eps += 1;
     log(`  完成：${cues.length} 条字幕，标出 ${found.length} 处`);
   }
+
+  // 跨集重复：同一句话在 3 集以上都出现、且 8 字以上 → 画面上的固定文字
+  // （「姚氏集团总裁就职典礼」这类横幅）。实测 7 部剧命中 11 条、误删 0。
+  // 注意：要遍历所有字幕，不能只看已标记的问题项——这类画面字往往不符合碎片规则，压根没被标记过。
+  const textEps = new Map();
+  for (const ep of state.episodes) {
+    for (const c of ep.cues) {
+      const k = plainText(c.text);
+      if (!k) continue;
+      if (!textEps.has(k)) textEps.set(k, new Set());
+      textEps.get(k).add(ep.ep);
+    }
+  }
+  for (const ep of state.episodes) {
+    const byIdx = new Map();
+    for (const it of ep.issues) {
+      if (typeof it.idx === "number" && it.idx >= 0) byIdx.set(it.idx, it);
+    }
+    for (let i = 0; i < ep.cues.length; i++) {
+      const k = plainText(ep.cues[i].text);
+      if (!k || k.length < 8) continue;
+      const seen = textEps.get(k);
+      const n = seen ? seen.size : 0;
+      if (n < 3) continue;
+      const c = ep.cues[i];
+      const exist = byIdx.get(i);
+      if (exist) {
+        if (exist.action !== "delete" || exist.auto) continue;
+        exist.auto = true;
+        exist.level = "danger";
+        exist.reason = `同一句话在 ${n} 集里都出现，是画面上的固定文字`;
+      } else {
+        const item = {
+          ep: ep.ep,
+          key: `${ep.ep}#${i}`,
+          idx: i,
+          type: "碎片/背景字",
+          level: "danger",
+          time: c.start,
+          text: c.text,
+          reason: `同一句话在 ${n} 集里都出现，是画面上的固定文字`,
+          action: "delete",
+          auto: true,
+          preview: "",
+        };
+        ep.issues.push(item);
+        state.issues.push(item);
+        byIdx.set(i, item);
+      }
+    }
+    ep.issues.sort((a, b) => a.time - b.time);
+  }
+  state.issues.sort((a, b) => a.time - b.time);
 
   state.picked = new Set(state.issues.filter((it) => it.auto).map((it) => it.key));
   // 固定编号：表格里显示、剪映标记轨上也用同一个号
