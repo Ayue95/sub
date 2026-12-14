@@ -14,6 +14,21 @@ import { createSaveControls, collectSrtFromDir, writeFilesInto } from "./save.js
 // 显示名可以精简，传给原算法的语言名称保持不变。
 const REPAIR_LANG_VALUES = { "中文": "简体中文", "西语": "西班牙语" };
 
+// 译前校对与 Glossary 还没做完，先只在主站露出；分享站隐藏（连页面一起移除，避免被地址直接打开）。
+const SHARE_HOSTS = ["ayuepinguinni.github.io"];
+const isShareSite = SHARE_HOSTS.includes(location.hostname);
+const MAIN_SITE_ONLY_PAGES = ["proofread", "glossary"];
+
+function applySiteScope() {
+  if (!isShareSite) return;
+  MAIN_SITE_ONLY_PAGES.forEach((page) => {
+    const tab = document.querySelector('.nav-item[data-page="' + page + '"]');
+    if (tab) tab.remove();
+    const section = document.getElementById("page-" + page);
+    if (section) section.remove();
+  });
+}
+
 const el = (id) => document.getElementById(id);
 
 let bridge = null;
@@ -289,6 +304,7 @@ async function walkEntries(entries, out) {
 }
 
 async function boot() {
+  applySiteScope();
   renderLangs();
   bindEvents();
 
@@ -299,9 +315,9 @@ async function boot() {
   initCompare(bridge);
   initProject(bridge);
   initPrecheck();
-  initProofread();
+  if (!isShareSite) initProofread();
   initJianying();
-  initGlossary();
+  if (!isShareSite) initGlossary();
 
   try {
     await bridge.init();
