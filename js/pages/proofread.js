@@ -195,20 +195,23 @@ async function vadProbs(pcm, onProgress) {
     });
     probs[k] = out.output.data[0];
     stateT = out.stateN;
-    for (let i = 0; i < CTX; i++) ctx[i] = inp[WIN + i - CTX] || 0;
+    // 下一帧的上下文是本次输入的最后 64 个采样（chunk 末尾），不是 chunk 中部
+    for (let i = 0; i < CTX; i++) ctx[i] = inp[WIN + i] || 0;
     if (onProgress && k % 400 === 0) onProgress(k / n);
   }
   if (onProgress) onProgress(1);
   return probs;
 }
 
+// 一句话里只有一部分时间在说话，取平均会把概率压到很低；改为取峰值（90 分位）。
 function probIn(probs, aUs, bUs) {
   const i = Math.max(0, Math.floor(aUs / 1000 / STEP));
   const j = Math.min(probs.length, Math.ceil(bUs / 1000 / STEP));
   if (j <= i) return 0;
-  let sum = 0;
-  for (let k = i; k < j; k++) sum += probs[k];
-  return sum / (j - i);
+  const slice = [];
+  for (let k = i; k < j; k++) slice.push(probs[k]);
+  slice.sort((a, b) => a - b);
+  return slice[Math.min(slice.length - 1, Math.floor(slice.length * 0.9))];
 }
 
 /* 把概率序列切成一段段「有人说话」的区间（毫秒） */
@@ -276,13 +279,43 @@ function splitText(text, target = SPLIT_AT) {
 
 const RANK = {
   "片尾残字": 0,
-  "静音字幕": 1,
-  "时间轴错位": 2,
-  "闪帧": 3,
-  "时间轴重叠": 4,
-  "过长": 5,
-  "行内重复": 6,
+  "碎片/背景字": 1,
+  "静音字幕": 2,
+  "时间轴错位": 3,
+  "闪帧": 4,
+  "时间轴重叠": 5,
+  "过长": 6,
+  "行内重复": 7,
 };
+
+const CJK = /[\u4e00-\u9fff]/;
+
+// 文字碎片：OCR 残留、背景字、被切碎的字。人工校对时真正会删的就是这类。
+// 只认两类高把握的：整条没有中文（背景英文字、界面文字、乱码）、极短的闪帧。
+// 单字/双字的中文短句一律不动——「看」「对」「来」「念念」这类都是真台词。
+function isFragment(cue) {
+  const raw = (cue.text || "").trim();
+  const txt = raw.replace(/\s/g, "");
+  if (!txt) return false;
+  const dur = (cue.end - cue.start) / 1000;
+  const bare = txt.replace(/[，。！？、；：“”‘’…—,.!?;:"'()（）《》\-_~·]/g, "");
+  if (!bare) return false;
+
+  const hasCJK = CJK.test(bare);
+  const hasLower = /[a-z]/.test(bare);
+
+  if (!hasCJK) {
+    // 全大写英文/数字/符号：键位标签、界面文字、乱码（HRU、TUV、D2、PARTICIPATION）
+    if (!hasLower) return true;
+    // 夹着符号或空格的英文串（PgH ht! =dn）
+    if (/[^A-Za-z0-9]/.test(bare) || /\s/.test(raw.trim())) return true;
+    // 其余英文名（Sue 这类）保留
+    return false;
+  }
+  // 很短的闪帧，且文字也很短（长句塞进 0.2 秒是时间问题，不是碎片）
+  if (dur < 200 && bare.length <= 4) return true;
+  return false;
+}
 
 function checkEpisode(cues, probs, ep) {
   const best = new Map(); // 字幕序号 → 一条问题（同一条只报最要紧的）
@@ -308,34 +341,56 @@ function checkEpisode(cues, probs, ep) {
     });
   };
 
-  // 1. 没人在说话却有字幕：区分「真该删」和「时间挪错了」
+  // 1. 文字碎片：OCR 残留、背景字、被切碎的字 → 默认勾选删除
+  //    画面文字被重复抓取时，会出现「起止时间完全相同、同一句在本集出现多次」的条目
+  const textCount = new Map();
+  const rangeCount = new Map();
+  for (const c of cues) {
+    const k = c.text.replace(/\s/g, "");
+    textCount.set(k, (textCount.get(k) || 0) + 1);
+    const r = Math.round(c.start / 120) + "|" + Math.round(c.end / 120);
+    rangeCount.set(r, (rangeCount.get(r) || 0) + 1);
+  }
   for (let i = 0; i < cues.length; i++) {
     const c = cues[i];
-    const p = probIn(probs, c.start, c.end);
-    if (p >= VOICE_THR) continue;
+    const dur = Math.round((c.end - c.start) / 1000);
+    const k = c.text.replace(/\s/g, "");
+    const r = Math.round(c.start / 120) + "|" + Math.round(c.end / 120);
+    const dupCapture = rangeCount.get(r) >= 2 && textCount.get(k) >= 2;
+    const frag = isFragment(c) || dupCapture;
+    if (!frag) continue;
+    const why = dupCapture
+      ? "和另一条字幕起止时间完全相同，画面文字被重复抓取"
+      : CJK.test(c.text)
+        ? `${dur}ms 的闪帧碎片`
+        : "没有中文，是背景字或乱码";
+    put(i, "碎片/背景字", "danger", why, "delete", true, "");
+  }
 
+  // 2. 整段没人说话的长句：只提示，不默认删。
+  //    这部剧音乐多，人声概率低不等于真没台词，删错代价太大。
+  for (let i = 0; i < cues.length; i++) {
+    if (best.has(i)) continue;
+    const c = cues[i];
+    const dur = (c.end - c.start) / 1000;
+    if (dur < 1200) continue;
+    const p = probIn(probs, c.start, c.end);
+    if (p >= 0.03) continue;
     const near = nearestVoice(segs, c.start / 1000, c.end / 1000);
-    if (near && near.gap > 0) {
-      // 声音就在旁边 → 内容多半是对的，只是时间对不上
-      const dur = c.end - c.start;
+    if (near && near.gap >= 500) {
       const newStart = near.seg.start * 1000;
-      const newEnd = Math.max(newStart + 300000, newStart + dur);
+      const newEnd = Math.max(newStart + 300000, newStart + (c.end - c.start));
       put(
         i, "时间轴错位", "warn",
-        `人声概率 ${p.toFixed(2)}，声音在 ${(near.gap / 1000).toFixed(1)} 秒外`,
+        `整段没人声，最近的声音在 ${(near.gap / 1000).toFixed(1)} 秒外，建议核对`,
         "align", false, `挪到 ${fmtMs(newStart / 1000)}`,
         { newStart, newEnd }
       );
     } else if (!near) {
-      // 短句很可能是气声台词（VAD 对气声不敏感），默认不勾，留给人工确认；
-      // 长句/带标点的多半是歌词、背景字、片尾字，默认勾上删除
-      const plain = c.text.replace(/\s/g, "");
-      const shortNoPunct = plain.length <= 4 && ![...PUNCT].some((x) => c.text.includes(x));
       put(
-        i, "静音字幕", p < 0.1 ? "danger" : "warn",
-        `人声概率 ${p.toFixed(2)}，前后 1.2 秒内也没人说话` +
-          (shortNoPunct ? "；可能是气声台词，建议先确认" : ""),
-        "delete", p < 0.1 && !shortNoPunct, ""
+        i, "静音字幕", "warn",
+        `整段没人声（峰值 ${p.toFixed(2)}），可能是歌词或背景字，建议核对`,
+        "delete", false, ""
       );
     }
   }
