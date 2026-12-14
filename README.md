@@ -36,6 +36,11 @@
 
 见仓库的 Pages 地址。
 
+### 两个站点的功能差异
+
+- 主站 `ayue95.github.io/sub/`：全部功能，包括还在开发的**译前校对**与 **Glossary**
+- 分享站 `ayuepinguinni.github.io/sub-share/`：只放已完成的功能。译前校对与 Glossary 由 `js/app.js` 里的 `MAIN_SITE_ONLY_PAGES` 控制，在分享站会把导航项和页面一起移除；功能做完后把这两个名字从列表里删掉即可放出
+
 ## 剪映草稿功能说明
 
 「剪映草稿」页可以一次把整季视频和分集字幕摆到剪映轨道上，省掉逐集拖拽对齐。
