@@ -437,7 +437,22 @@ function checkEpisode(cues, probs, ep) {
       (t.length >= 2 && t.length <= 9 && dur < 300) ||
       (t.length >= 10 && dur < 800);
     if (shortEnough) {
-      put(i, "碎片/背景字", "danger", "与相邻字幕时间重叠，是同一句话被切碎的残片", "delete", true, "");
+      // 103892 第 2 集教训：那一集 OCR 乱码特别多，真台词「你不用来了」被切成 3 段，
+      // 时间还和乱码叠在一起，被当成碎片删光了。
+      // 所以再加一道闸：含中文、3 字以上、而且叠在一起的邻居里没有一句正常台词 →
+      // 不敢自动删，只标不勾（7 部剧 382 集实测：45 条照删，6 条转待确认，误删 0）。
+      const isReal = (o) => {
+        if (!o) return false;
+        const a = plainText(o.text);
+        return o.end - o.start >= 400000 && CJK.test(a) && a.length >= 4;
+      };
+      const realNbr = (prev && ov(prev) && isReal(prev)) || (next && ov(next) && isReal(next));
+      if (CJK.test(t) && t.length >= 3 && !realNbr) {
+        // soft = 「全部勾选」不会选中它，必须自己一条条点（防止一键全选把真台词带走）
+        put(i, "碎片/背景字", "warn", "与相邻字幕时间重叠，但这句像正常台词，不敢自动删，需你单独确认", "delete", false, "", { soft: true });
+      } else {
+        put(i, "碎片/背景字", "danger", "与相邻字幕时间重叠，是同一句话被切碎的残片", "delete", true, "");
+      }
       continue;
     }
     // 是相邻字幕的一部分（手 / 手术室）→ 很像碎片，但人名也可能被这样切 → 只标不勾
@@ -479,14 +494,21 @@ function checkEpisode(cues, probs, ep) {
     }
   }
 
-  // 1.5 代词叠字（我我 / 你你 / 他他 / 她她）：口吃重复，去掉一个 → 直接改
-  //     7 部剧实测 9 条，人工全部改了，误伤 0。只认代词，因为「谢谢」「妈妈」是正常叠词。
+  // 1.5 代词叠字（我我 / 你你 / 他他 / 她她）：口吃重复，去掉一个
+  //     7 部剧实测 9 条，人工全部改了，误伤 0。
+  //     103892 第 43 集教训：「您怎么打我骂我我都认」里的「我我」是「骂我 + 我都认」跨词，不是口吃，
+  //     自动改成「打我骂我都认」就改错了。所以只认句首（位置 0）的叠字，句中一律只标不勾。
   for (let i = 0; i < cues.length; i += 1) {
     const t = cues[i].text || "";
-    if (!/(我|你|他|她)\1/.test(t)) continue;
+    const m = t.match(/(我|你|他|她)\1/);
+    if (!m) continue;
     const fixed = t.replace(/(我|你|他|她)\1/g, "$1");
     if (fixed === t) continue;
-    put(i, "叠字口吃", "danger", "口吃重复，去掉多余的那个字", "retext", true, `改成「${fixed}」`, { fixed });
+    if (m.index === 0) {
+      put(i, "叠字口吃", "danger", "口吃重复，去掉多余的那个字", "retext", true, `改成「${fixed}」`, { fixed });
+    } else {
+      put(i, "叠字口吃", "warn", "句中有重复的代词，可能是口吃，也可能是「骂我 + 我都认」这种跨词，请确认", "retext", false, `如果是口吃，改成「${fixed}」`, { fixed, layer: "check", soft: true });
+    }
   }
 
   // 1.6 自称词统一改成「我」：本太子 / 本宫 / 属下 / 微臣 这类只可能是自称
@@ -550,10 +572,8 @@ function checkEpisode(cues, probs, ep) {
 
     if (i + 1 < cues.length && cues[i + 1].start < c.end) {
       const ov = Math.round((c.end - cues[i + 1].start) / 1000);
-      put(
-        i, "时间轴重叠", "warn", `与下一条重叠 ${ov}ms`,
-        "trim", true, `结尾提前到 ${fmtMs((cues[i + 1].start - GAP_MS * 1000) / 1000)}`
-      );
+      // 不写具体时间：结尾按「下一条保留下来的字幕」算，删掉碎片之后跟原始下一条不一样
+      put(i, "时间轴重叠", "warn", `与下一条重叠 ${ov}ms`, "trim", true, "");
     }
 
     // 只抓整词重复（恭喜恭喜），叠词（谢谢、婆婆）不算
@@ -654,13 +674,12 @@ function buildCues(cues, pickedIssues) {
         out.push(c);
         break;
 
-      case "trim": {
-        const nx = cues[i + 1];
-        if (nx) c.end = nx.start - GAP_MS * 1000;
-        if (c.end <= c.start + 100000) c.end = c.start + 100000;
+      case "trim":
+        // 结尾统一交给下面「防重叠」那一步去裁：那边是按「下一条保留下来的字幕」算的。
+        // 103892 第 2 集教训：原来按原始下一条（往往是碎片、会被删掉）来裁，
+        // 「婚礼取消」1100ms 被裁成 100ms，一闪就没了。
         out.push(c);
         break;
-      }
 
       default:
         out.push(c);
@@ -773,10 +792,10 @@ function updatePickCount() {
   const check = state.issues.filter((it) => it.layer === "check");
   const fixable = check.filter((it) => it.action !== "manual").length;
   const n = state.picked.size;
+  const softN = check.filter((it) => it.soft && !state.picked.has(it.key)).length;
+  const softNote = softN ? `　另有 ${softN} 条拿不准的，「全部勾选」不会选中，需你单独点` : "";
   el("pfPickCount").textContent = check.length
-    ? n
-      ? `已选 ${n} / ${fixable} 项`
-      : "未选任何项"
+    ? (n ? `已选 ${n} / ${fixable} 项` : "未选任何项") + softNote
     : "没有需要确认的条目";
   const btn = el("pfApply");
   const willDo = autoN + n;
@@ -1182,7 +1201,8 @@ function bindDrop(id, kind) {
 function pickBy(mode) {
   const check = state.issues.filter((it) => it.layer === "check");
   if (mode === "all") {
-    state.picked = new Set(check.filter((it) => it.action !== "manual").map((it) => it.key));
+    // soft 的（像正常台词那种）不跟着全选走，必须一条条自己点
+    state.picked = new Set(check.filter((it) => it.action !== "manual" && !it.soft).map((it) => it.key));
   } else if (mode === "safe") {
     state.picked = new Set(check.filter((it) => it.auto).map((it) => it.key));
   } else {
