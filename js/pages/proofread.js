@@ -295,9 +295,10 @@ const RANK = {
   "闪帧": 4,
   "时间轴重叠": 5,
   "过长": 6,
-  "行内重复": 7,
-  "叠字口吃": 8,
-  "自称统一": 9,
+  "整条重复": 7,
+  "行内重复": 8,
+  "叠字口吃": 9,
+  "自称统一": 10,
 };
 
 const CJK = /[\u4e00-\u9fff]/;
@@ -520,6 +521,23 @@ function checkEpisode(cues, probs, ep) {
     const fixed = c.text.replace(new RegExp(m.word, "g"), "我");
     if (fixed === c.text) continue;
     put(i, "自称统一", "danger", `「${m.word}」是自称，字幕统一用「我」`, "retext", true, `改成「${fixed}」`, { fixed });
+  }
+
+  // 1.7 整条就是同一个短语连说了两遍（别怕别怕 / 医生医生 / 恭喜恭喜）→ 只留一遍
+  //     8 部剧（7 部 + 103892）实测 22 条，人工全部这么改，误伤 0。
+  //     只认「整条正好是 U+U」且 U 是 2-4 个字、U 本身不是叠字。
+  //     U 是叠字的（哈哈哈哈）是笑声，不能动；「谢谢谢谢」「妈妈妈妈」同理，一律放过。
+  //     「对对对」「来来来」这种 3 连不在本规则内（人工有的改有的不改，分不开）。
+  for (let i = 0; i < cues.length; i += 1) {
+    const c = cues[i];
+    const p = plainText(c.text);
+    if (p.length < 4 || p.length % 2 !== 0) continue;
+    const half = p.length / 2;
+    if (half < 2 || half > 4) continue;
+    const u = p.slice(0, half);
+    if (p.slice(half) !== u) continue;
+    if (u[0] === u[1]) continue;
+    put(i, "整条重复", "danger", `「${u}」连说了两遍，只留一遍`, "dedupe", true, `改成「${u}」`, { fixed: u });
   }
 
   // 2. 整段没人说话的长句：只提示，不默认删。
