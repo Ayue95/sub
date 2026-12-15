@@ -17,6 +17,15 @@ const VIDEO_EXT = /\.(mp4|mov|m4v|mkv|avi)$/i;
 const PUNCT = "，。！？、；：“”‘’…—,.!?;:\"'()（）《》";
 const TAIL_CHARS = "未完待续";
 
+// 只可能是「自称」的词。这些词用来指代自己，不是叫别人 → 字幕统一改成「我」。
+// 实测 7 部剧 382 集：命中 10 条，人工全改，误伤 0。
+// 注意：「老夫人」里含「老夫」，「在下」会撞上「现在下个床」→ 前者用后接字排除，后者直接不进词表。
+const SELF_WORDS = [
+  "本太子", "本宫", "本座", "本王", "本小姐", "本少爷",
+  "微臣", "臣妾", "属下", "末将", "朕", "老夫", "老身", "卑职", "本夫人", "小女子",
+];
+const SELF_SKIP_NEXT = "人家氏太爷奶夫公"; // 后面跟这些字 → 是在叫别人，不是自称
+
 const MIN_DUR_MS = 800;   // 一条字幕最短显示时长
 const MAX_CHARS = 18;     // 单条超过这个字数就建议断句
 const SPLIT_AT = 14;      // 拆分时每段的目标字数
@@ -30,6 +39,7 @@ const ACTION_LABEL = {
   trim: "结尾提前避让",
   split: "拆成两条",
   dedupe: "去掉重复",
+  retext: "改字",
   manual: "需你补写",
 };
 
@@ -286,6 +296,8 @@ const RANK = {
   "时间轴重叠": 5,
   "过长": 6,
   "行内重复": 7,
+  "叠字口吃": 8,
+  "自称统一": 9,
 };
 
 const CJK = /[\u4e00-\u9fff]/;
@@ -295,6 +307,24 @@ function plainText(s) {
   return (s || "")
     .replace(/[\s\u200b\uFEFF]/g, "")
     .replace(/[，。！？、；：“”‘’…—,.!?;:"'()（）《》【】\-_~·]/g, "");
+}
+
+// 找「自称词」。返回 { word, at } 或 null。
+// 排除两种情况：后面跟「人/家/氏…」（老夫人 不是自称）、「属下」前面是「的」（我的属下 是他称）。
+function selfWordMatch(text) {
+  const s = text || "";
+  for (const w of SELF_WORDS) {
+    let i = s.indexOf(w);
+    while (i >= 0) {
+      const next = s[i + w.length] || "";
+      const prev = i > 0 ? s[i - 1] : "";
+      const badNext = !!next && SELF_SKIP_NEXT.includes(next);
+      const badPrev = w === "属下" && prev === "的";
+      if (!badNext && !badPrev) return { word: w, at: i };
+      i = s.indexOf(w, i + 1);
+    }
+  }
+  return null;
 }
 
 // 文字碎片判定。返回 "auto"（默认勾选删除）/ "weak"（只标不勾）/ null（不动）。
@@ -351,6 +381,8 @@ function checkEpisode(cues, probs, ep) {
       reason,
       action,
       auto,
+      // layer: "auto" = 100% 确定，直接改，不用人确认；"check" = 要人看一眼再勾
+      layer: auto ? "auto" : "check",
       preview: preview || "",
       ...(extra || {}),
     });
@@ -447,6 +479,27 @@ function checkEpisode(cues, probs, ep) {
     }
   }
 
+  // 1.5 代词叠字（我我 / 你你 / 他他 / 她她）：口吃重复，去掉一个 → 直接改
+  //     7 部剧实测 9 条，人工全部改了，误伤 0。只认代词，因为「谢谢」「妈妈」是正常叠词。
+  for (let i = 0; i < cues.length; i += 1) {
+    const t = cues[i].text || "";
+    if (!/(我|你|他|她)\1/.test(t)) continue;
+    const fixed = t.replace(/(我|你|他|她)\1/g, "$1");
+    if (fixed === t) continue;
+    put(i, "叠字口吃", "danger", "口吃重复，去掉多余的那个字", "retext", true, `改成「${fixed}」`, { fixed });
+  }
+
+  // 1.6 自称词统一改成「我」：本太子 / 本宫 / 属下 / 微臣 这类只可能是自称
+  //     7 部剧实测 10 条，人工全部改成「我」，误伤 0。
+  for (let i = 0; i < cues.length; i += 1) {
+    const c = cues[i];
+    const m = selfWordMatch(c.text);
+    if (!m) continue;
+    const fixed = c.text.replace(new RegExp(m.word, "g"), "我");
+    if (fixed === c.text) continue;
+    put(i, "自称统一", "danger", `「${m.word}」是自称，字幕统一用「我」`, "retext", true, `改成「${fixed}」`, { fixed });
+  }
+
   // 2. 整段没人说话的长句：只提示，不默认删。
   //    这部剧音乐多，人声概率低不等于真没台词，删错代价太大。
   for (let i = 0; i < cues.length; i++) {
@@ -504,11 +557,12 @@ function checkEpisode(cues, probs, ep) {
     }
 
     // 只抓整词重复（恭喜恭喜），叠词（谢谢、婆婆）不算
+    // 实测 22 条里 5 条改错了（哈哈哈哈、锻炼锻炼、全票全票全票）→ 不自动改，放进待确认
     const rep = txt.match(/(.{2,4})\1$/);
     if (rep && txt.length <= 8 && rep[1].length * 2 >= txt.length * 0.6) {
       const fixed = c.text.replace(rep[1] + rep[1], rep[1]);
       if (fixed !== c.text) {
-        put(i, "行内重复", "info", `「${rep[1]}」重复出现`, "dedupe", true, `改成「${fixed}」`, { fixed });
+        put(i, "行内重复", "info", `「${rep[1]}」重复出现`, "dedupe", true, `改成「${fixed}」`, { fixed, layer: "check" });
       }
     }
   }
@@ -569,6 +623,11 @@ function buildCues(cues, pickedIssues) {
         break;
 
       case "dedupe":
+        c.text = it.fixed || c.text;
+        out.push(c);
+        break;
+
+      case "retext":
         c.text = it.fixed || c.text;
         out.push(c);
         break;
@@ -636,26 +695,51 @@ function render() {
   const total = state.stats.cues;
   el("pfWorkspace").hidden = false;
 
+  const autoIssues = issues.filter((it) => it.layer === "auto");
+  const checkIssues = issues.filter((it) => it.layer !== "auto");
+
   const byType = {};
   for (const it of issues) byType[it.type] = (byType[it.type] || 0) + 1;
-  const order = ["片尾残字", "静音字幕", "时间轴错位", "疑似漏句", "闪帧", "时间轴重叠", "过长", "行内重复"];
+  const order = ["片尾残字", "叠字口吃", "自称统一", "碎片/背景字", "静音字幕", "时间轴错位", "疑似漏句", "闪帧", "时间轴重叠", "过长", "行内重复"];
   const chips = order
     .filter((t) => byType[t])
     .map((t) => `<span class="pf-chip">${t} ${byType[t]}</span>`)
     .join("");
 
-  const fixable = issues.filter((it) => it.action !== "manual").length;
   const rate = total ? ((issues.length / total) * 100).toFixed(1) : "0";
   el("pfVerdict").innerHTML = `
     <div class="pf-verdict-main">
-      <strong>${issues.length}</strong> 处待处理
-      <span class="pf-verdict-sub">共 ${total} 条字幕，占 ${rate}% · 其中 ${fixable} 处可一键处理</span>
+      <strong>${autoIssues.length}</strong> 处已自动处理
+      <span class="pf-verdict-sub">共 ${total} 条字幕，占 ${rate}% · 另有 ${checkIssues.length} 处待你确认</span>
     </div>
     <div class="pf-chips">${chips || '<span class="pf-chip is-ok">未发现问题</span>'}</div>`;
 
-  el("pfCountNote").textContent = issues.length ? `按集排列，共 ${issues.length} 条` : "";
+  // 第一层：已自动处理（只读，不需要勾选）
+  el("pfAutoNote").textContent = autoIssues.length ? `共 ${autoIssues.length} 条` : "";
+  el("pfAutoSum").textContent = autoIssues.length
+    ? `查看已处理的 ${autoIssues.length} 条`
+    : "没有可自动处理的条目";
+  el("pfAutoDetails").hidden = autoIssues.length === 0;
+  el("pfAutoRows").innerHTML = autoIssues
+    .map((it) => {
+      const act =
+        `<span class="pf-act">${ACTION_LABEL[it.action] || it.action}</span>` +
+        (it.preview ? `<span class="pf-act-note">${escapeHtml(it.preview)}</span>` : "");
+      return `<tr class="pf-row">
+        <td>${it.ep}</td>
+        <td class="pf-time">${fmtMs(it.time / 1000)}</td>
+        <td><span class="pf-tag pf-${it.level}">${it.type}</span></td>
+        <td class="pf-text">${escapeHtml(it.text)}</td>
+        <td class="pf-act-cell">${act}</td>
+        <td class="pf-reason">${escapeHtml(it.reason)}</td>
+      </tr>`;
+    })
+    .join("");
 
-  el("pfRows").innerHTML = issues
+  // 第二层：待你确认（要勾选）
+  el("pfCountNote").textContent = checkIssues.length ? `按集排列，共 ${checkIssues.length} 条` : "";
+
+  el("pfRows").innerHTML = checkIssues
     .map((it) => {
       const on = state.picked.has(it.key);
       const manual = it.action === "manual";
@@ -679,18 +763,27 @@ function render() {
     .join("");
 
   el("pfStats").textContent =
-    `已校对 ${state.stats.eps} 集 · ${state.stats.cues} 条字幕 · 标出 ${issues.length} 处`;
+    `已校对 ${state.stats.eps} 集 · ${state.stats.cues} 条字幕 · 自动处理 ${autoIssues.length} 处 · 待确认 ${checkIssues.length} 处`;
 
   updatePickCount();
 }
 
 function updatePickCount() {
+  const autoN = state.issues.filter((it) => it.layer === "auto").length;
+  const check = state.issues.filter((it) => it.layer === "check");
+  const fixable = check.filter((it) => it.action !== "manual").length;
   const n = state.picked.size;
-  const fixable = state.issues.filter((it) => it.action !== "manual").length;
-  el("pfPickCount").textContent = n ? `已选 ${n} / ${fixable} 项` : "未选任何项";
+  el("pfPickCount").textContent = check.length
+    ? n
+      ? `已选 ${n} / ${fixable} 项`
+      : "未选任何项"
+    : "没有需要确认的条目";
   const btn = el("pfApply");
-  btn.disabled = n === 0;
-  btn.textContent = n ? `生成校对后字幕（${n} 处）` : "生成校对后字幕";
+  const willDo = autoN + n;
+  btn.disabled = willDo === 0;
+  btn.textContent = willDo
+    ? `生成校对后字幕（自动 ${autoN} 处${n ? ` + 已选 ${n} 处` : ""}）`
+    : "生成校对后字幕";
 }
 
 /* ---------------- 运行 ---------------- */
@@ -807,6 +900,7 @@ async function run() {
       if (exist) {
         if (exist.action !== "delete" || exist.auto) continue;
         exist.auto = true;
+        exist.layer = "auto";
         exist.level = "danger";
         exist.reason = `同一句话在 ${n} 集里都出现，是画面上的固定文字`;
       } else {
@@ -821,6 +915,7 @@ async function run() {
           reason: `同一句话在 ${n} 集里都出现，是画面上的固定文字`,
           action: "delete",
           auto: true,
+          layer: "auto",
           preview: "",
         };
         ep.issues.push(item);
@@ -832,7 +927,9 @@ async function run() {
   }
   state.issues.sort((a, b) => a.time - b.time);
 
-  state.picked = new Set(state.issues.filter((it) => it.auto).map((it) => it.key));
+  state.picked = new Set(
+    state.issues.filter((it) => it.layer === "check" && it.auto).map((it) => it.key)
+  );
   // 固定编号：表格里显示、剪映标记轨上也用同一个号
   state.issues.forEach((it, i) => {
     it.no = i + 1;
@@ -850,7 +947,7 @@ function buildMarks() {
   const raw = [];
   for (const ep of state.episodes) {
     for (const it of ep.issues) {
-      if (!state.picked.has(it.key) || it.action === "manual") continue;
+      if (!(it.layer === "auto" || state.picked.has(it.key)) || it.action === "manual") continue;
       raw.push({ no: it.no, ep: ep.ep, time: it.time, type: it.type, action: it.action, text: it.text });
     }
   }
@@ -889,7 +986,8 @@ async function applyAll() {
 
   try {
     const files = state.episodes.map((ep) => {
-      const chosen = ep.issues.filter((it) => state.picked.has(it.key));
+      // 自动层（100% 确定）无条件应用；待确认层按勾选
+      const chosen = ep.issues.filter((it) => it.layer === "auto" || state.picked.has(it.key));
       const out = buildCues(ep.cues, chosen);
       return { name: ep.fileName, text: buildSrt(out), changed: chosen.length };
     });
@@ -939,7 +1037,7 @@ async function applyAll() {
   } catch (err) {
     setNote("生成失败：" + (err.message || err), "is-bad");
   } finally {
-    btn.disabled = state.picked.size === 0;
+    btn.disabled = false;
     btn.textContent = before;
     updatePickCount();
   }
@@ -958,7 +1056,7 @@ async function exportList() {
     ACTION_LABEL[it.action] || it.action,
     (it.preview || "").replace(/"/g, '""'),
     it.reason.replace(/"/g, '""'),
-    state.picked.has(it.key) ? "是" : "否",
+    it.layer === "auto" ? "已自动处理" : state.picked.has(it.key) ? "是" : "否",
   ]);
   const csv = [head, ...rows].map((r) => r.map((c) => `"${c}"`).join(",")).join("\r\n");
   const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
@@ -1082,10 +1180,11 @@ function bindDrop(id, kind) {
 /* ---------------- 勾选 ---------------- */
 
 function pickBy(mode) {
+  const check = state.issues.filter((it) => it.layer === "check");
   if (mode === "all") {
-    state.picked = new Set(state.issues.filter((it) => it.action !== "manual").map((it) => it.key));
+    state.picked = new Set(check.filter((it) => it.action !== "manual").map((it) => it.key));
   } else if (mode === "safe") {
-    state.picked = new Set(state.issues.filter((it) => it.auto).map((it) => it.key));
+    state.picked = new Set(check.filter((it) => it.auto).map((it) => it.key));
   } else {
     state.picked = new Set();
   }

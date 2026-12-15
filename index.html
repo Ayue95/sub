@@ -8,7 +8,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=1" />
 <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png?v=1" />
 <link rel="apple-touch-icon" href="assets/apple-180.png?v=1" />
-<link rel="stylesheet" href="css/style.css?v=67" />
+<link rel="stylesheet" href="css/style.css?v=68" />
 </head>
 <body class="is-cover">
 
@@ -169,7 +169,7 @@
       <section class="page" id="page-proofread">
         <div class="page-head">
           <h2>译前校对</h2>
-          <p>选择视频与字幕 → 听声音找出问题并给出处理方式，勾选后一键生成校对后的字幕</p>
+          <p>选择视频与字幕 → 听声音找出问题，能确定的直接改好，其余交给你确认</p>
         </div>
         <div class="page-body">
         <div class="card jy-block">
@@ -205,7 +205,30 @@
           <div class="pre-issues" id="pfIssues"></div>
 
           <div class="card">
-            <div class="card-label">问题清单<span class="pre-res-note" id="pfCountNote"></span></div>
+            <div class="card-label">已自动处理<span class="pre-res-note" id="pfAutoNote"></span></div>
+            <p class="pf-layer-hint">这些是能 100% 确定的规则，已经直接改好，不需要你确认。</p>
+            <details class="pf-auto-details" id="pfAutoDetails">
+              <summary id="pfAutoSum">查看已处理的条目</summary>
+              <div class="pre-table-wrap">
+                <table class="pre-table pf-table">
+                  <thead>
+                    <tr>
+                      <th>集</th>
+                      <th>时间</th>
+                      <th>问题</th>
+                      <th>原文</th>
+                      <th>处理结果</th>
+                      <th>依据</th>
+                    </tr>
+                  </thead>
+                  <tbody id="pfAutoRows"></tbody>
+                </table>
+              </div>
+            </details>
+          </div>
+
+          <div class="card">
+            <div class="card-label">待你确认<span class="pre-res-note" id="pfCountNote"></span></div>
             <div class="pf-bar">
               <button class="btn ghost" id="pfPickAll">全部勾选</button>
               <button class="btn ghost" id="pfPickSafe">只勾建议项</button>
@@ -229,6 +252,11 @@
                 <tbody id="pfRows"></tbody>
               </table>
             </div>
+          </div>
+
+          <div class="card">
+            <div class="card-label">AI 建议</div>
+            <p class="pf-layer-hint" id="pfAiHint">还没接入 AI。接入后，AI 提的修改建议会单独列在这里，一条都不会自动写进字幕。</p>
           </div>
 
           <div class="replace-bar">

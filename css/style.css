@@ -1531,6 +1531,23 @@ input::placeholder {
 }
 .pf-chip.is-ok { background: #f4faf0; color: var(--ok, #3b6d11); }
 
+/* 译前校对：两层（已自动处理 / 待你确认 / AI 建议） */
+.pf-layer-hint {
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  color: var(--text-3);
+  line-height: 1.6;
+}
+.pf-auto-details summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--text-2);
+  padding: 4px 0;
+  user-select: none;
+}
+.pf-auto-details summary:hover { color: var(--text); }
+.pf-auto-details[open] summary { margin-bottom: 10px; }
+
 .pf-tag {
   display: inline-block;
   padding: 3px 9px;
