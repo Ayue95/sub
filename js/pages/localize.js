@@ -1,5 +1,6 @@
 import { fileToBase64 } from "../pyodide-bridge.js";
 import { createSaveControls, collectSrtFromDir, writeFilesInto } from "../save.js?v=6";
+import { setPickBadge } from "../pickbadge.js?v=1";
 
 const el = (id) => document.getElementById(id);
 
@@ -85,11 +86,9 @@ function setExcel(file) {
   state.excel = file;
   const info = el("excelInfo");
   if (file) {
-    info.textContent = file.name;
-    el("clearExcel").hidden = false;
+    setPickBadge(info, file.name, file.name, () => setExcel(null));
   } else {
-    info.textContent = "";
-    el("clearExcel").hidden = true;
+    setPickBadge(info, "", "", null);
   }
   refreshScanState();
 }
@@ -99,13 +98,11 @@ function setFiles(list, sourceDir = null) {
   state.files = list.filter((f) => isSrt(f.name));
   const info = el("locFileInfo");
   if (!state.files.length) {
-    info.textContent = "";
-    el("locClear").hidden = true;
+    setPickBadge(info, "", "", null);
   } else {
-    const preview = state.files.slice(0, 3).map((f) => f.name).join("、");
-    const more = state.files.length > 3 ? ` 等 ${state.files.length} 个文件` : "";
-    info.textContent = `${preview}${more}`;
-    el("locClear").hidden = false;
+    const names = state.files.map((f) => f.name);
+    const tip = names.slice(0, 30).join("、") + (names.length > 30 ? ` 等 ${names.length} 个文件` : "");
+    setPickBadge(info, `已选 ${state.files.length} 个文件`, tip, () => setFiles([]));
   }
   refreshScanState();
 }
@@ -586,7 +583,6 @@ export function initLocalize(bridge) {
     if (file) setExcel(file);
     e.target.value = "";
   });
-  el("clearExcel").addEventListener("click", () => setExcel(null));
 
   el("locPickFiles").addEventListener("click", () => el("locFilePicker").click());
   el("locPickFolder").addEventListener("click", async () => {
@@ -617,7 +613,6 @@ export function initLocalize(bridge) {
     setFiles(Array.from(e.target.files || []));
     e.target.value = "";
   });
-  el("locClear").addEventListener("click", () => setFiles([]));
 
   bindDropZone(el("locDrop"), async (e) => {
     const files = Array.from(e.dataTransfer.files || []);

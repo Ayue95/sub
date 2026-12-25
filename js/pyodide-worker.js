@@ -82,7 +82,8 @@ self.onmessage = async (event) => {
 
     if (type === "repair") {
       progress("work", "开始处理…");
-      const raw = adapter.repair_batch(JSON.stringify(payload));
+      const onProgress = (done, total) => progress("repair", done + "/" + total);
+      const raw = adapter.repair_batch(JSON.stringify(payload), onProgress);
       self.postMessage({ id, ok: true, result: JSON.parse(raw) });
       return;
     }

@@ -8,3 +8,7 @@ _预览/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Python 缓存与测试截图
+__pycache__/
+_dev/shots*/

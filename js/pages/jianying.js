@@ -5,6 +5,7 @@
  * 所以我们直接生成明文草稿，剪映打开后自己会加密保存。
  */
 import { SKELETON } from "./jianying-skeleton.js";
+import { setPickBadge } from "../pickbadge.js?v=1";
 
 const el = (id) => document.getElementById(id);
 
@@ -168,7 +169,9 @@ function pad2(n) {
 
 function log(msg, cls) {
   const box = el("jyLog");
-  box.closest(".log-card").hidden = false;
+  el("jyLogCard").hidden = false;
+  el("jySummary").hidden = true;
+  box.hidden = false;
   const line = document.createElement("div");
   if (cls) line.className = cls;
   line.textContent = msg;
@@ -178,7 +181,35 @@ function log(msg, cls) {
 
 function clearLog() {
   el("jyLog").innerHTML = "";
-  el("jyLog").closest(".log-card").hidden = true;
+  el("jyLog").hidden = true;
+  el("jySummary").hidden = true;
+  el("jyLogCard").hidden = true;
+}
+
+// 默认只显示一行汇总；点「查看明细」才展开每集一行的列表
+function renderLogSummary(text, cls, details) {
+  el("jyLogCard").hidden = false;
+  const sum = el("jySummary");
+  sum.hidden = false;
+  const txt = el("jySummaryText");
+  txt.className = cls || "";
+  txt.textContent = text;
+  const box = el("jyLog");
+  box.innerHTML = "";
+  (details || []).forEach(([msg, c]) => {
+    const d = document.createElement("div");
+    if (c) d.className = c;
+    d.textContent = msg;
+    box.appendChild(d);
+  });
+  box.hidden = true;
+  const toggle = el("jyToggle");
+  toggle.hidden = !(details && details.length);
+  toggle.textContent = "查看明细 ▸";
+  toggle.onclick = () => {
+    box.hidden = !box.hidden;
+    toggle.textContent = box.hidden ? "查看明细 ▸" : "收起明细 ▾";
+  };
 }
 
 function setNote(text, cls) {
@@ -233,8 +264,12 @@ async function loadVideoDir(dir) {
   state.videoDirName = dir.name;
 
   const total = list.reduce((s, v) => s + v.duration, 0) / 1e6;
-  el("jyVideoInfo").textContent = `${dir.name} · ${list.length} 个视频 · 总时长 ${fmtDur(total)}`;
-  el("jyClearVideo").hidden = false;
+  setPickBadge(
+    el("jyVideoInfo"),
+    `已选 ${list.length} 个视频`,
+    `${dir.name} · ${list.length} 个视频 · 总时长 ${fmtDur(total)}`,
+    clearVideos
+  );
   if (!el("jyDraftName").value.trim()) el("jyDraftName").value = dir.name;
   setNote("");
   refreshRun();
@@ -301,8 +336,12 @@ async function loadSubDir(dir) {
   const langs = [...new Set(list.map((s) => s.lang).filter(Boolean))];
   const langText = langs.length ? `（${langs.join(" / ")}）` : "";
   const markText = state.marks.length ? ` · 带 ${state.marks.length} 个校对标记` : "";
-  el("jySubInfo").textContent = `${dir.name} · ${list.length} 个字幕${langText}${markText}`;
-  el("jyClearSub").hidden = false;
+  setPickBadge(
+    el("jySubInfo"),
+    `已选 ${list.length} 个字幕`,
+    `${dir.name} · ${list.length} 个字幕${langText}${markText}`,
+    clearSubs
+  );
   setNote("");
   refreshRun();
 }
@@ -333,14 +372,18 @@ function pickFilesInto(input, handler) {
       list.sort((a, b) => (a.num ?? 0) - (b.num ?? 0));
       state.videos = list;
       const total = list.reduce((s, v) => s + v.duration, 0) / 1e6;
-      el("jyVideoInfo").textContent = `${list.length} 个视频 · 总时长 ${fmtDur(total)}`;
-      el("jyClearVideo").hidden = false;
+      setPickBadge(el("jyVideoInfo"), `已选 ${list.length} 个视频`, `${list.length} 个视频 · 总时长 ${fmtDur(total)}`, clearVideos);
     } else {
       list.sort((a, b) => (a.num ?? 0) - (b.num ?? 0));
       state.subs = list;
+      state.marks = [];
       const langs = [...new Set(list.map((s) => s.lang).filter(Boolean))];
-      el("jySubInfo").textContent = `${list.length} 个字幕${langs.length ? "（" + langs.join(" / ") + "）" : ""}`;
-      el("jyClearSub").hidden = false;
+      setPickBadge(
+        el("jySubInfo"),
+        `已选 ${list.length} 个字幕`,
+        `${list.length} 个字幕${langs.length ? "（" + langs.join(" / ") + "）" : ""}`,
+        clearSubs
+      );
     }
     refreshRun();
   });
@@ -887,27 +930,40 @@ async function run() {
     const note = [];
     const draft = buildDraft(pairs, basePath, draftName, note, state.marks);
 
-    log(`配对成功 ${pairs.length} 集，开始生成…`);
+    // 逐集明细收进「查看明细」，默认只显示一行汇总
+    const details = [];
+    let warnings = 0;
     if (missingSub.length) {
-      log(`⚠ ${missingSub.length} 个视频没有对应字幕：${missingSub.slice(0, 5).join("、")}${missingSub.length > 5 ? " 等" : ""}`, "line-warn");
+      warnings += 1;
+      details.push([
+        `⚠ ${missingSub.length} 个视频没有对应字幕：${missingSub.slice(0, 5).join("、")}${missingSub.length > 5 ? " 等" : ""}`,
+        "line-warn",
+      ]);
     }
     if (missingVideo.length) {
-      log(`⚠ ${missingVideo.length} 个字幕没有对应视频：${missingVideo.slice(0, 5).join("、")}${missingVideo.length > 5 ? " 等" : ""}`, "line-warn");
+      warnings += 1;
+      details.push([
+        `⚠ ${missingVideo.length} 个字幕没有对应视频：${missingVideo.slice(0, 5).join("、")}${missingVideo.length > 5 ? " 等" : ""}`,
+        "line-warn",
+      ]);
     }
 
+    let cueTotal = 0;
     for (const item of note) {
+      cueTotal += item.cueCount || 0;
       const ep = item.ep != null ? pad2(item.ep) : "??";
       const base = `第 ${ep} 集 · ${fmtDur(item.dur / 1e6)} · 字幕 ${item.cueCount} 条 · 起点 ${fmtMs(item.start)}`;
       if (item.over) {
-        log(`⚠ ${base} · 字幕末条到 ${item.over}，超出视频长度`, "line-warn");
+        warnings += 1;
+        details.push([`⚠ ${base} · 字幕末条到 ${item.over}，超出视频长度`, "line-warn"]);
       } else {
-        log(`✔ ${base}`, "line-ok");
+        details.push([`✔ ${base}`, "line-ok"]);
       }
     }
 
-    log(`共 ${draft.trackCount} 条字幕轨，总时长 ${fmtDur(draft.total / 1e6)}`);
+    details.push([`共 ${draft.trackCount} 条字幕轨，总时长 ${fmtDur(draft.total / 1e6)}`, ""]);
     if (state.marks.length) {
-      log(`✔ 已写入 ${draft.markCount} 个校对标记（一条「校对标记」轨，在画面顶部）`, "line-ok");
+      details.push([`✔ 已写入 ${draft.markCount} 个校对标记（一条「校对标记」轨，在画面顶部）`, "line-ok"]);
     }
 
     const draftDir = await state.draftDir.getDirectoryHandle(draftName, { create: true });
@@ -927,8 +983,13 @@ async function run() {
     const tlDir = await tlRoot.getDirectoryHandle(draft.tlId, { create: true });
     await writeFile(tlDir, "draft_content.json", draft.content);
 
-    log(`✔ 草稿「${draftName}」已写入 ${state.draftDir.name}`, "line-ok");
-    log("打开剪映即可看到排好的轨道。生成前请确认剪映已关闭，否则可能被它覆盖。");
+    details.push([`✔ 草稿「${draftName}」已写入 ${state.draftDir.name}`, "line-ok"]);
+    details.push(["打开剪映即可看到排好的轨道。生成前请确认剪映已关闭，否则可能被它覆盖。", ""]);
+
+    const summary =
+      `✔ ${pairs.length} 集已生成 · ${cueTotal} 条字幕 · 总时长 ${fmtDur(draft.total / 1e6)} · 已写入 ${state.draftDir.name}` +
+      (warnings ? ` · ⚠ ${warnings} 条提醒` : "");
+    renderLogSummary(summary, warnings ? "line-warn" : "line-ok", details);
     setNote("完成", "is-ok");
   } catch (err) {
     log("❌ " + String((err && err.message) || err), "line-err");
@@ -940,6 +1001,20 @@ async function run() {
   }
 }
 
+function clearVideos() {
+  state.videos = [];
+  state.videoDirName = "";
+  setPickBadge(el("jyVideoInfo"), "", "", null);
+  refreshRun();
+}
+
+function clearSubs() {
+  state.subs = [];
+  state.marks = [];
+  setPickBadge(el("jySubInfo"), "", "", null);
+  refreshRun();
+}
+
 /* ---------------- 初始化 ---------------- */
 
 export function initJianying() {
@@ -947,20 +1022,6 @@ export function initJianying() {
   el("jyPickSub").addEventListener("click", pickSubFolder);
   el("jyPickDraftDir").addEventListener("click", pickDraftDir);
   el("jyRun").addEventListener("click", run);
-
-  el("jyClearVideo").addEventListener("click", () => {
-    state.videos = [];
-    state.videoDirName = "";
-    el("jyVideoInfo").textContent = "";
-    el("jyClearVideo").hidden = true;
-    refreshRun();
-  });
-  el("jyClearSub").addEventListener("click", () => {
-    state.subs = [];
-    el("jySubInfo").textContent = "";
-    el("jyClearSub").hidden = true;
-    refreshRun();
-  });
 
   // 不再自动填回上次的路径：框里空着时，才看得到「怎么复制路径」的提示
   el("jyVideoPath").addEventListener("input", () => {
@@ -1011,13 +1072,17 @@ export function initJianying() {
       if (kind === "video") {
         state.videos = list;
         const total = list.reduce((s, v) => s + v.duration, 0) / 1e6;
-        el("jyVideoInfo").textContent = `${list.length} 个视频 · 总时长 ${fmtDur(total)}`;
-        el("jyClearVideo").hidden = false;
+        setPickBadge(el("jyVideoInfo"), `已选 ${list.length} 个视频`, `${list.length} 个视频 · 总时长 ${fmtDur(total)}`, clearVideos);
       } else {
         state.subs = list;
+        state.marks = [];
         const langs = [...new Set(list.map((s) => s.lang).filter(Boolean))];
-        el("jySubInfo").textContent = `${list.length} 个字幕${langs.length ? "（" + langs.join(" / ") + "）" : ""}`;
-        el("jyClearSub").hidden = false;
+        setPickBadge(
+          el("jySubInfo"),
+          `已选 ${list.length} 个字幕`,
+          `${list.length} 个字幕${langs.length ? "（" + langs.join(" / ") + "）" : ""}`,
+          clearSubs
+        );
       }
       refreshRun();
     });
@@ -1026,7 +1091,7 @@ export function initJianying() {
   bindDrop(el("jySubDrop"), "sub");
 
   // 供本地排查用，不影响正常操作
-  window.__jy = { state, run, buildDraft, buildPairs, refreshRun };
+  window.__jy = { state, run, buildDraft, buildPairs, refreshRun, renderLogSummary };
 
   refreshRun();
 }

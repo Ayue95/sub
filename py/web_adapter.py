@@ -44,8 +44,8 @@ def _b64decode(data: str) -> bytes:
     return base64.b64decode(data)
 
 
-def repair_batch(payload_json: str) -> str:
-    """批量修复 SRT。返回 JSON 字符串。"""
+def repair_batch(payload_json: str, on_progress=None) -> str:
+    """批量修复 SRT。返回 JSON 字符串。on_progress(idx, total) 用于网页显示进度。"""
     from modules.srt_repair import repair_srt
     from modules.report_writer import write_summary_report
 
@@ -63,6 +63,11 @@ def repair_batch(payload_json: str) -> str:
     logs.append(f"共 {len(files)} 个文件")
 
     for idx, item in enumerate(files, 1):
+        if on_progress is not None:
+            try:
+                on_progress(idx, len(files))
+            except Exception:
+                pass
         name = item.get("name") or f"file_{idx}.srt"
         try:
             src = _unique_path(inp, name)
@@ -156,6 +161,43 @@ def repair_batch(payload_json: str) -> str:
     }, ensure_ascii=False)
 
 
+def _cue_index_at_file_line(raw_text: str, line_no: int, subs) -> int:
+    """按字幕文件里的行号找到对应的字幕条目，避免同一句话多次出现时总是定位到第一条。
+
+    line_no 是术语扫描时命中的那一行（1 起算，通常是字幕文本行）。先找出它所在的
+    字幕块，再拿块里的时间码去和 pysubs2 的事件对齐。
+    """
+    import re
+
+    lines = raw_text.splitlines()
+    if not lines or line_no <= 0 or line_no > len(lines):
+        return -1
+    pos = line_no - 1
+    start = pos
+    while start > 0 and lines[start - 1].strip():
+        start -= 1
+    end = pos
+    while end < len(lines) - 1 and lines[end + 1].strip():
+        end += 1
+    time_line = ""
+    for line in lines[start:end + 1]:
+        if "-->" in line:
+            time_line = line.strip()
+            break
+    m = re.match(r"(\d+):(\d+):(\d+)[,.](\d+)\s*-->", time_line)
+    if not m:
+        return -1
+    h, mi, s, frac = m.groups()
+    start_ms = ((int(h) * 60 + int(mi)) * 60 + int(s)) * 1000 + int(frac)
+    for i, ev in enumerate(subs):
+        try:
+            if abs(int(ev.start) - start_ms) <= 5:
+                return i
+        except Exception:
+            continue
+    return -1
+
+
 def localize_context(payload_json: str) -> str:
     """返回某条匹配的上下文（上下各 3 条字幕），对齐桌面版的语境查看。"""
     import pysubs2
@@ -178,12 +220,22 @@ def localize_context(payload_json: str) -> str:
     except Exception as exc:
         return json.dumps({"ok": False, "error": f"读取失败：{exc}"}, ensure_ascii=False)
 
-    target_clean = text.strip()
-    idx = -1
-    for i, ev in enumerate(subs):
-        if ev.text.replace("\\N", " ").strip() == target_clean:
-            idx = i
-            break
+    try:
+        raw_text = path.read_text(encoding="utf-8-sig")
+    except Exception:
+        raw_text = path.read_text(encoding="utf-8", errors="replace")
+
+    # 1) 优先按行号定位：同一句台词（如「晚凝姐」）在集里出现多次时，各自看自己的上下文
+    idx = _cue_index_at_file_line(raw_text, line_no, subs)
+    # 2) 行号对不上时，按文本找离该行最近的一条
+    if idx == -1:
+        target_clean = text.strip()
+        hits = [
+            i for i, ev in enumerate(subs)
+            if ev.text.replace("\\N", " ").strip() == target_clean
+        ]
+        if hits:
+            idx = min(hits, key=lambda i: abs(i + 1 - line_no))
     if idx == -1:
         idx = max(0, min(line_no - 1, len(subs) - 1))
 

@@ -2,14 +2,15 @@ import {
   PyBridge,
   fileToBase64,
 } from "./pyodide-bridge.js";
-import { initLocalize } from "./pages/localize.js?v=20";
+import { initLocalize } from "./pages/localize.js?v=21";
 import { initCompare } from "./pages/compare.js?v=10";
 import { initProject, initLanguageChoices } from "./pages/project.js?v=9";
-import { initPrecheck } from "./pages/precheck.js?v=10";
-import { initProofread } from "./pages/proofread.js?v=25";
-import { initJianying } from "./pages/jianying.js?v=12";
+import { initPrecheck } from "./pages/precheck.js?v=11";
+import { initProofread } from "./pages/proofread.js?v=26";
+import { initJianying } from "./pages/jianying.js?v=13";
 import { initGlossary } from "./pages/glossary.js?v=3";
 import { createSaveControls, collectSrtFromDir, writeFilesInto } from "./save.js?v=6";
+import { setPickBadge } from "./pickbadge.js?v=1";
 
 // 显示名可以精简，传给原算法的语言名称保持不变。
 const REPAIR_LANG_VALUES = { "中文": "简体中文", "西语": "西班牙语" };
@@ -83,25 +84,26 @@ function setFiles(list, sourceDir = null) {
   selectedFiles = list.filter((f) => isSrt(f.name));
   const info = el("fileInfo");
   const runBtn = el("runRepair");
-  const clearBtn = el("clearFiles");
 
   if (!selectedFiles.length) {
-    info.textContent = "";
+    setPickBadge(info, "", "", null);
     runBtn.disabled = true;
-    clearBtn.hidden = true;
     return;
   }
 
-  const preview = selectedFiles.slice(0, 3).map((f) => f.name).join("、");
-  const more = selectedFiles.length > 3 ? ` 等 ${selectedFiles.length} 个文件` : "";
-  info.textContent = `${preview}${more}`;
+  const names = selectedFiles.map((f) => f.name);
+  const tip = names.slice(0, 30).join("、") + (names.length > 30 ? ` 等 ${names.length} 个文件` : "");
+  setPickBadge(info, `已选 ${selectedFiles.length} 个文件`, tip, () => setFiles([]));
   runBtn.disabled = busy;
-  clearBtn.hidden = false;
 }
 
 function appendLog(text, cls) {
+  const card = el("repairLogCard");
+  card.hidden = false;
+  el("repairProgress").hidden = true;
+  el("repairSummary").hidden = true;
   const box = el("repairLog");
-  box.closest(".log-card").hidden = false;
+  box.hidden = false;
   const line = document.createElement("div");
   if (cls) line.className = cls;
   line.textContent = text;
@@ -110,8 +112,56 @@ function appendLog(text, cls) {
 }
 
 function clearLog() {
+  el("repairLogCard").hidden = true;
+  el("repairProgress").hidden = true;
+  el("repairSummary").hidden = true;
   el("repairLog").innerHTML = "";
-  el("repairLog").closest(".log-card").hidden = true;
+  el("repairLog").hidden = true;
+}
+
+function showRepairProgress(done, total) {
+  const card = el("repairLogCard");
+  card.hidden = false;
+  el("repairSummary").hidden = true;
+  el("repairLog").hidden = true;
+  el("repairProgress").hidden = false;
+  el("repairProgressText").textContent = `处理中 ${done}/${total}…`;
+  el("repairProgressFill").style.width = total ? Math.round((done / total) * 100) + "%" : "0%";
+}
+
+function renderRepairSummary(res) {
+  const total = res.total || 0;
+  const success = res.success || 0;
+  const failed = Math.max(0, total - success);
+  el("repairProgress").hidden = true;
+  const sum = el("repairSummary");
+  sum.hidden = false;
+  const txt = el("repairSummaryText");
+  if (failed === 0) {
+    txt.className = "line-ok";
+    txt.textContent = `✔ ${total} 个文件全部处理完成`;
+  } else {
+    txt.className = "line-warn";
+    txt.textContent = `⚠ ${success} 个成功，${failed} 个失败`;
+  }
+  const logs = res.logs || [];
+  const box = el("repairLog");
+  box.innerHTML = "";
+  logs.forEach((line) => {
+    const d = document.createElement("div");
+    const cls = classify(line);
+    if (cls) d.className = cls;
+    d.textContent = line;
+    box.appendChild(d);
+  });
+  box.hidden = true;
+  const toggle = el("repairToggle");
+  toggle.hidden = !logs.length;
+  toggle.textContent = "查看明细 ▸";
+  toggle.onclick = () => {
+    box.hidden = !box.hidden;
+    toggle.textContent = box.hidden ? "查看明细 ▸" : "收起明细 ▾";
+  };
 }
 
 function classify(line) {
@@ -182,7 +232,7 @@ async function runRepair() {
   el("runRepair").textContent = "修复中…";
   el("repairResult").hidden = true;
   clearLog();
-  appendLog(`开始处理 ${selectedFiles.length} 个文件…`);
+  showRepairProgress(0, selectedFiles.length);
 
   try {
     const payload = [];
@@ -190,7 +240,7 @@ async function runRepair() {
       payload.push({ name: file.name, b64: await fileToBase64(file) });
     }
     const res = await bridge.repair(payload, currentLang);
-    (res.logs || []).forEach((line) => appendLog(line, classify(line)));
+    renderRepairSummary(res);
     renderResult(res);
   } catch (err) {
     appendLog("❌ " + String((err && err.message) || err), "line-err");
@@ -239,7 +289,6 @@ function bindEvents() {
     e.target.value = "";
   });
 
-  el("clearFiles").addEventListener("click", () => setFiles([]));
 
   const drop = el("dropZone");
   ["dragenter", "dragover"].forEach((evt) => {
@@ -308,8 +357,14 @@ async function boot() {
   renderLangs();
   bindEvents();
 
-  bridge = new PyBridge("js/pyodide-worker.js?v=2");
-  bridge.onProgress((stage, msg) => setBoot(stage, msg));
+  bridge = new PyBridge("js/pyodide-worker.js?v=3");
+  bridge.onProgress((stage, msg) => {
+    setBoot(stage, msg);
+    if (stage === "repair") {
+      const m = /^(\d+)\/(\d+)$/.exec(msg || "");
+      if (m) showRepairProgress(Number(m[1]), Number(m[2]));
+    }
+  });
   window.__subBridge = bridge;
   initLocalize(bridge);
   initCompare(bridge);

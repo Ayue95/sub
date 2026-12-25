@@ -2,6 +2,7 @@
 
 import { saveBlobToOriginalFolder, canSaveToFolder } from "../save.js?v=6";
 import { downloadBlob } from "../pyodide-bridge.js";
+import { setPickBadge } from "../pickbadge.js?v=1";
 
 const el = (id) => document.getElementById(id);
 
@@ -1150,13 +1151,11 @@ async function pickDir(kind) {
     if (isVideo) {
       state.videos = list;
       state.videoDir = dir;
-      el("pfVideoInfo").textContent = `${dir.name} · ${list.length} 个视频`;
-      el("pfClearVideo").hidden = false;
+      setPickBadge(el("pfVideoInfo"), `已选 ${list.length} 个视频`, `${dir.name} · ${list.length} 个视频`, () => clearKind("video"));
     } else {
       state.subs = list;
       state.subDir = dir;
-      el("pfSubInfo").textContent = `${dir.name} · ${list.length} 个字幕`;
-      el("pfClearSub").hidden = false;
+      setPickBadge(el("pfSubInfo"), `已选 ${list.length} 个字幕`, `${dir.name} · ${list.length} 个字幕`, () => clearKind("sub"));
     }
     refreshRun();
   } catch (err) {
@@ -1172,13 +1171,11 @@ function addFiles(files, kind) {
   if (!list.length) return;
   if (isVideo) {
     state.videos = list;
-    el("pfVideoInfo").textContent = `${list.length} 个视频`;
-    el("pfClearVideo").hidden = false;
+    setPickBadge(el("pfVideoInfo"), `已选 ${list.length} 个视频`, `${list.length} 个视频`, () => clearKind("video"));
   } else {
     state.subs = list;
     state.subDir = null;
-    el("pfSubInfo").textContent = `${list.length} 个字幕`;
-    el("pfClearSub").hidden = false;
+    setPickBadge(el("pfSubInfo"), `已选 ${list.length} 个字幕`, `${list.length} 个字幕`, () => clearKind("sub"));
   }
   refreshRun();
 }
@@ -1188,13 +1185,11 @@ function clearKind(kind) {
   if (isVideo) {
     state.videos = [];
     state.videoDir = null;
-    el("pfVideoInfo").textContent = "";
-    el("pfClearVideo").hidden = true;
+    setPickBadge(el("pfVideoInfo"), "", "", null);
   } else {
     state.subs = [];
     state.subDir = null;
-    el("pfSubInfo").textContent = "";
-    el("pfClearSub").hidden = true;
+    setPickBadge(el("pfSubInfo"), "", "", null);
   }
   el("pfWorkspace").hidden = true;
   refreshRun();
@@ -1242,8 +1237,6 @@ function pickBy(mode) {
 export function initProofread() {
   el("pfPickVideo").addEventListener("click", () => pickDir("video"));
   el("pfPickSub").addEventListener("click", () => pickDir("sub"));
-  el("pfClearVideo").addEventListener("click", () => clearKind("video"));
-  el("pfClearSub").addEventListener("click", () => clearKind("sub"));
 
   el("pfVideoPicker").addEventListener("change", (e) => {
     addFiles([...e.target.files], "video");

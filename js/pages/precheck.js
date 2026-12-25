@@ -257,12 +257,34 @@ function analyze(rows) {
 
 /* ---------------- 渲染 ---------------- */
 
+// 报告里用的简短标签
 function badgeFor(entry, issues) {
   const tags = [];
   if (issues.empty.some((x) => x.entry === entry)) tags.push(["空集", "danger"]);
   if (issues.dup.some(([a, b]) => a === entry || b === entry)) tags.push(["重复", "warn"]);
   if (issues.naming.some((x) => x.entry === entry)) tags.push(["命名", "warn"]);
   return tags;
+}
+
+// 一集可能同时有几类问题（如命名不规范 + 分辨率不一致），按顺序列出来
+function issuesFor(entry, issues, mainRes) {
+  const out = [];
+  const empty = issues.empty.find((x) => x.entry === entry);
+  if (empty) out.push(["danger", "空集", empty.why]);
+  const dup = issues.dup.find(([a, b]) => a === entry || b === entry);
+  if (dup) {
+    const other = dup[0] === entry ? dup[1] : dup[0];
+    out.push(["warn", "重复", `与 ${other.name} 大小和时长完全相同`]);
+  }
+  const naming = issues.naming.find((x) => x.entry === entry);
+  if (naming) out.push(["warn", "命名不规范", naming.why]);
+  if (mainRes && entry.width && entry.height) {
+    const rk = entry.width + "x" + entry.height;
+    if (rk !== mainRes.key) {
+      out.push(["warn", "分辨率不一致", `全剧主流是 ${mainRes.width} × ${mainRes.height}（${mainRes.count} 集）`]);
+    }
+  }
+  return out;
 }
 
 function render(res) {
@@ -278,53 +300,10 @@ function render(res) {
     ? `<b>${entries.length}</b> 集 · 发现 <b>${total}</b> 个问题`
     : `<b>${entries.length}</b> 集 · 全部正常`;
 
+  // 问题已经合并进下面的每集参数表，不再单独列分类卡片
   const box = el("preIssues");
   box.innerHTML = "";
-
-  const card = (title, cls, items, renderItem) => {
-    if (!items.length) return;
-    const d = document.createElement("div");
-    d.className = "pre-issue-card " + cls;
-    d.innerHTML = `<div class="pre-issue-title">${title} <span>${items.length}</span></div>`;
-    const ul = document.createElement("div");
-    ul.className = "pre-issue-body";
-    items.forEach((it) => {
-      const row = document.createElement("div");
-      row.className = "pre-issue-row";
-      row.innerHTML = renderItem(it);
-      ul.appendChild(row);
-    });
-    d.appendChild(ul);
-    box.appendChild(d);
-  };
-
-  card("缺集", "danger", issues.missing, (n) => `<span class="mono">第 ${n} 集</span><span class="pre-why">文件夹里没有这一集</span>`);
-  card(
-    "空集 / 异常短",
-    "danger",
-    issues.empty,
-    (x) => `<span class="mono">${x.entry.name}</span><span class="pre-why">${x.why} · ${fmtSize(x.entry.size)} · ${fmtDur(x.entry.duration)}</span>`
-  );
-  card(
-    "重复集",
-    "warn",
-    issues.dup,
-    ([a, b]) => `<span class="mono">${a.name}</span><span class="pre-why">与 ${b.name} 大小和时长完全相同</span>`
-  );
-  card("命名不规范", "warn", issues.naming, (x) => `<span class="mono">${x.entry.name}</span><span class="pre-why">${x.why}</span>`);
-
-  if (mainRes && oddRes.length) {
-    card(
-      "分辨率不一致",
-      "warn",
-      oddRes,
-      (e) => `<span class="mono">${e.name}</span><span class="pre-why">${e.width} × ${e.height}，全剧主流是 ${mainRes.width} × ${mainRes.height}（${mainRes.count} 集）</span>`
-    );
-  }
-
-  if (!box.children.length) {
-    box.innerHTML = '<div class="pre-ok">没有发现缺集、空集、重复或命名问题</div>';
-  }
+  box.hidden = true;
 
   const note = el("preResNote");
   if (note) {
@@ -339,15 +318,55 @@ function render(res) {
     }
   }
 
+  // 按集号顺序排：有文件的列出来，缺的集插在对应位置；没有集号的排在最后
+  const byNum = new Map();
+  const others = [];
+  entries.forEach((e) => {
+    if (e.num > 0) {
+      if (!byNum.has(e.num)) byNum.set(e.num, []);
+      byNum.get(e.num).push(e);
+    } else {
+      others.push(e);
+    }
+  });
+  const seq = [];
+  for (let n = 1; n <= res.max; n++) {
+    if (byNum.has(n)) byNum.get(n).forEach((e) => seq.push({ entry: e }));
+    else seq.push({ missing: true, num: n });
+  }
+  others.forEach((e) => seq.push({ entry: e }));
+
   const tbody = el("preRows");
   tbody.innerHTML = "";
-  entries.forEach((e) => {
-    const tags = badgeFor(e, issues);
+  seq.forEach((item) => {
+    const tr = document.createElement("tr");
+    if (item.missing) {
+      tr.className = "is-danger";
+      tr.innerHTML =
+        `<td class="mono">${String(item.num).padStart(2, "0")}</td>` +
+        `<td class="pre-name">—</td>` +
+        `<td class="mono">—</td>` +
+        `<td class="res-cell">—</td>` +
+        `<td class="mono">—</td>` +
+        `<td class="mono">—</td>` +
+        `<td class="pre-status"><span class="pre-tag danger">缺集</span><span class="pre-why">文件夹里没有这一集</span></td>`;
+      tbody.appendChild(tr);
+      return;
+    }
+    const e = item.entry;
+    const list = issuesFor(e, issues, mainRes);
+    if (list.some(([c]) => c === "danger")) tr.className = "is-danger";
+    else if (list.length) tr.className = "is-warn";
+
     const rk = e.width && e.height ? e.width + "x" + e.height : "";
     const isOdd = mainRes && rk && rk !== mainRes.key;
     const resCls = isOdd ? " is-odd" : rk ? " is-main" : "";
     const resTxt = e.width ? `${e.width}<span class="res-x">×</span>${e.height}` : "—";
-    const tr = document.createElement("tr");
+    const status = list.length
+      ? list
+          .map(([c, tag, why]) => `<span class="pre-tag ${c}">${tag}</span><span class="pre-why">${why}</span>`)
+          .join("<br>")
+      : '<span class="pre-tag ok">正常</span>';
     tr.innerHTML =
       `<td class="mono">${e.num ? String(e.num).padStart(2, "0") : "—"}</td>` +
       `<td class="pre-name">${e.name}</td>` +
@@ -355,7 +374,7 @@ function render(res) {
       `<td class="res-cell${resCls}">${resTxt}</td>` +
       `<td class="mono">${fmtFps(e.fps)}</td>` +
       `<td class="mono">${fmtDur(e.duration)}</td>` +
-      `<td>${tags.length ? tags.map(([t, c]) => `<span class="pre-tag ${c}">${t}</span>`).join("") : '<span class="pre-tag ok">正常</span>'}</td>`;
+      `<td class="pre-status">${status}</td>`;
     tbody.appendChild(tr);
   });
 

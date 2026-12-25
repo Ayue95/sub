@@ -1635,3 +1635,98 @@ input::placeholder {
   text-align: right;
   padding-right: 4px;
 }
+
+/* ============ 选完文件后的紧凑小标签 ============ */
+.pick-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 240px;
+  padding: 3px 4px 3px 12px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: #c06a92;
+  font-size: 12px;
+  line-height: 1.6;
+  vertical-align: middle;
+}
+.pick-badge-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pick-badge-x {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.pick-badge-x:hover { background: rgba(192, 106, 146, 0.16); }
+
+/* 小标签放进 .row 后，剪映两栏不再需要上下排序 */
+.jy-mini > .row { order: 0; }
+.jy-mini-state { order: 0; }
+
+/* ============ 日志汇总 + 可展开明细 ============ */
+.log-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  text-align: left;
+  background: var(--sunken);
+  border-radius: 10px;
+  padding: 10px 13px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--text-2);
+}
+.log-summary .line-ok { color: var(--ok); }
+.log-summary .line-err { color: var(--err); }
+.log-summary .line-warn { color: var(--warn); }
+.log-toggle {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.log-summary + .log { margin-top: 8px; }
+
+/* 修复进度 */
+.repair-progress {
+  text-align: left;
+  background: var(--sunken);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.repair-progress-text { font-size: 12.5px; color: var(--text-2); margin-bottom: 6px; }
+.repair-progress-bar { height: 5px; border-radius: 3px; background: #e9e0e4; overflow: hidden; }
+.repair-progress-bar i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: var(--primary);
+  transition: width 0.15s;
+}
+
+/* ============ 体检表：问题行标色 + 状态列 ============ */
+.pre-table tr.is-warn td { background: #fdf7ee; }
+.pre-table tr.is-danger td { background: #fdf1f1; }
+.pre-table td.pre-status {
+  white-space: normal;
+  min-width: 220px;
+  line-height: 1.7;
+}
+.pre-table td.pre-status .pre-tag { margin-right: 6px; }
+.pre-table td.pre-status .pre-why { white-space: normal; }

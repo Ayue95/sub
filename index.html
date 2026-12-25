@@ -8,7 +8,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=1" />
 <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png?v=1" />
 <link rel="apple-touch-icon" href="assets/apple-180.png?v=1" />
-<link rel="stylesheet" href="css/style.css?v=69" />
+<link rel="stylesheet" href="css/style.css?v=70" />
 </head>
 <body class="is-cover">
 
@@ -97,11 +97,10 @@
         </div>
         <div class="page-body">
         <div class="card drop is-center" id="dropZone">
-          <div class="drop-hint" id="fileInfo"></div>
           <div class="row">
             <button class="btn ghost" id="pickFiles">选择字幕文件</button>
             <button class="btn ghost" id="pickFolder">选择字幕文件夹</button>
-            <button class="btn text" id="clearFiles" hidden>清空</button>
+            <span class="drop-hint" id="fileInfo"></span>
           </div>
         </div>
         <div class="card is-center">
@@ -110,8 +109,16 @@
         <div class="row actions is-center">
           <button class="btn primary" id="runRepair" disabled>开始修复</button>
         </div>
-        <div class="card log-card is-center" hidden>
-          <div class="log" id="repairLog" role="log" aria-label="修复日志"></div>
+        <div class="card log-card is-center" id="repairLogCard" hidden>
+          <div class="repair-progress" id="repairProgress" hidden>
+            <div class="repair-progress-text" id="repairProgressText">处理中…</div>
+            <div class="repair-progress-bar"><i id="repairProgressFill"></i></div>
+          </div>
+          <div class="log-summary" id="repairSummary" hidden>
+            <span id="repairSummaryText"></span>
+            <button class="btn text log-toggle" id="repairToggle" type="button">查看明细 ▸</button>
+          </div>
+          <div class="log" id="repairLog" role="log" aria-label="修复日志" hidden></div>
         </div>
         <div class="card result-card" id="repairResult" hidden>
           <div id="resultSummary" class="summary"></div>
@@ -175,17 +182,15 @@
         <div class="card jy-block">
           <div class="jy-pair">
             <div class="jy-mini" id="pfVideoDrop">
-              <div class="jy-mini-state" id="pfVideoInfo"></div>
               <div class="row">
                 <button class="btn ghost" id="pfPickVideo">选择视频文件夹</button>
-                <button class="btn text" id="pfClearVideo" hidden>清空</button>
+                <span class="jy-mini-state" id="pfVideoInfo"></span>
               </div>
             </div>
             <div class="jy-mini" id="pfSubDrop">
-              <div class="jy-mini-state" id="pfSubInfo"></div>
               <div class="row">
                 <button class="btn ghost" id="pfPickSub">选择字幕文件夹</button>
-                <button class="btn text" id="pfClearSub" hidden>清空</button>
+                <span class="jy-mini-state" id="pfSubInfo"></span>
               </div>
             </div>
           </div>
@@ -275,19 +280,17 @@
         </div>
         <div class="page-body">
         <div class="card drop is-center" id="locExcelDrop">
-          <div class="drop-hint" id="excelInfo"></div>
           <div class="row">
             <button class="btn ghost" id="pickExcel">选择本地化清单</button>
-            <button class="btn text" id="clearExcel" hidden>清除</button>
+            <span class="drop-hint" id="excelInfo"></span>
           </div>
         </div>
 
         <div class="card drop is-center" id="locDrop">
-          <div class="drop-hint" id="locFileInfo"></div>
           <div class="row">
             <button class="btn ghost" id="locPickFiles">选择字幕文件</button>
             <button class="btn ghost" id="locPickFolder">选择字幕文件夹</button>
-            <button class="btn text" id="locClear" hidden>清空</button>
+            <span class="drop-hint" id="locFileInfo"></span>
           </div>
         </div>
 
@@ -345,17 +348,15 @@
         <div class="card jy-block">
           <div class="jy-pair">
             <div class="jy-mini" id="jyVideoDrop">
-              <div class="jy-mini-state" id="jyVideoInfo"></div>
               <div class="row">
                 <button class="btn ghost" id="jyPickVideo">选择视频文件夹</button>
-                <button class="btn text" id="jyClearVideo" hidden>清空</button>
+                <span class="jy-mini-state" id="jyVideoInfo"></span>
               </div>
             </div>
             <div class="jy-mini" id="jySubDrop">
-              <div class="jy-mini-state" id="jySubInfo"></div>
               <div class="row">
                 <button class="btn ghost" id="jyPickSub">选择字幕文件夹</button>
-                <button class="btn text" id="jyClearSub" hidden>清空</button>
+                <span class="jy-mini-state" id="jySubInfo"></span>
               </div>
             </div>
           </div>
@@ -382,8 +383,12 @@
           <span class="run-note" id="jyNote"></span>
         </div>
 
-        <div class="card log-card is-center" hidden>
-          <div class="log" id="jyLog" role="log" aria-label="生成日志"></div>
+        <div class="card log-card is-center" id="jyLogCard" hidden>
+          <div class="log-summary" id="jySummary" hidden>
+            <span id="jySummaryText"></span>
+            <button class="btn text log-toggle" id="jyToggle" type="button">查看明细 ▸</button>
+          </div>
+          <div class="log" id="jyLog" role="log" aria-label="生成日志" hidden></div>
         </div>
         </div>
       </section>
@@ -542,6 +547,6 @@
 <input type="file" id="glossaryFolderPicker" webkitdirectory directory multiple hidden />
 
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-<script type="module" src="js/app.js?v=57"></script>
+<script type="module" src="js/app.js?v=58"></script>
 </body>
 </html>
