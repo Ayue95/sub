@@ -3,7 +3,6 @@ import {
   fileToBase64,
 } from "./pyodide-bridge.js";
 import { initLocalize } from "./pages/localize.js?v=21";
-import { initCompare } from "./pages/compare.js?v=10";
 import { initProject, initLanguageChoices } from "./pages/project.js?v=9";
 import { initPrecheck } from "./pages/precheck.js?v=11";
 import { initProofread } from "./pages/proofread.js?v=26";
@@ -357,7 +356,7 @@ async function boot() {
   renderLangs();
   bindEvents();
 
-  bridge = new PyBridge("js/pyodide-worker.js?v=3");
+  bridge = new PyBridge("js/pyodide-worker.js?v=4");
   bridge.onProgress((stage, msg) => {
     setBoot(stage, msg);
     if (stage === "repair") {
@@ -367,7 +366,6 @@ async function boot() {
   });
   window.__subBridge = bridge;
   initLocalize(bridge);
-  initCompare(bridge);
   initProject(bridge);
   initPrecheck();
   if (!isShareSite) initProofread();

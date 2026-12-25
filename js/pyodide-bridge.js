@@ -49,9 +49,6 @@ export class PyBridge {
     return this.call("repair", { files, lang });
   }
 
-  compare(manual, website) {
-    return this.call("compare", { manual, website });
-  }
 
   projectSpec(name, src, dst) {
     return this.call("project_spec", { name, src, dst });

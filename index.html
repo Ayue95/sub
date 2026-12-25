@@ -8,7 +8,7 @@
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=1" />
 <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon-16.png?v=1" />
 <link rel="apple-touch-icon" href="assets/apple-180.png?v=1" />
-<link rel="stylesheet" href="css/style.css?v=70" />
+<link rel="stylesheet" href="css/style.css?v=71" />
 </head>
 <body class="is-cover">
 
@@ -62,7 +62,6 @@
       <button class="nav-item" data-page="repair">SRT 修复</button>
       <button class="nav-item" data-page="jianying">剪映草稿</button>
       <button class="nav-item" data-page="glossary">Glossary</button>
-      <button class="nav-item is-hidden" data-page="compare">对比工具</button>
     </nav>
   </aside>
 
@@ -393,47 +392,6 @@
         </div>
       </section>
 
-      <section class="page" id="page-compare">
-        <div class="two-col">
-          <div class="card drop" id="cmpDropA">
-            <div class="card-label">手动版字幕</div>
-            <div class="drop-hint" id="cmpInfoA"></div>
-            <div class="row">
-              <button class="btn ghost" id="cmpPickA">选择文件</button>
-              <button class="btn ghost" id="cmpPickAFolder">选择文件夹</button>
-              <button class="btn text" id="cmpClearA" hidden>清空</button>
-            </div>
-          </div>
-          <div class="card drop" id="cmpDropB">
-            <div class="card-label">网站版字幕</div>
-            <div class="drop-hint" id="cmpInfoB"></div>
-            <div class="row">
-              <button class="btn ghost" id="cmpPickB">选择文件</button>
-              <button class="btn ghost" id="cmpPickBFolder">选择文件夹</button>
-              <button class="btn text" id="cmpClearB" hidden>清空</button>
-            </div>
-          </div>
-        </div>
-        <div class="row actions">
-          <button class="btn primary" id="runCompare" disabled>开始对比</button>
-          <span class="muted" id="cmpHint"></span>
-        </div>
-        <div class="card log-card" hidden>
-          <div class="log" id="cmpLog" role="log" aria-label="对比日志"></div>
-        </div>
-        <div id="cmpResult" hidden>
-          <div class="card">
-            <div class="card-label">差异概览</div>
-            <div id="cmpSummary" class="summary"></div>
-            <div class="row" id="cmpActions"></div>
-          </div>
-          <div class="card">
-            <div class="card-label" id="cmpDetailTitle">差异明细</div>
-            <div class="diff-list" id="cmpDiffList"></div>
-          </div>
-        </div>
-      </section>
-
       <section class="page" id="page-project">
         <div class="page-head">
           <h2>一键立项</h2>
@@ -547,6 +505,6 @@
 <input type="file" id="glossaryFolderPicker" webkitdirectory directory multiple hidden />
 
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-<script type="module" src="js/app.js?v=58"></script>
+<script type="module" src="js/app.js?v=59"></script>
 </body>
 </html>

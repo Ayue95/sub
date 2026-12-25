@@ -7,7 +7,6 @@ const PY_FILES = [
   "modules/language_detector.py",
   "modules/report_writer.py",
   "modules/term_matcher.py",
-  "modules/comparator.py",
   "modules/excel_loader.py",
   "modules/theme.py",
   "web_adapter.py",
@@ -108,12 +107,6 @@ self.onmessage = async (event) => {
       return;
     }
 
-    if (type === "compare") {
-      progress("work", "正在比对字幕…");
-      const raw = adapter.compare_batch(JSON.stringify(payload));
-      self.postMessage({ id, ok: true, result: JSON.parse(raw) });
-      return;
-    }
 
     if (type === "project_spec") {
       progress("work", "正在生成目录结构…");
